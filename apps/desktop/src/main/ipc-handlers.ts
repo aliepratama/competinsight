@@ -20,6 +20,10 @@ export function setupIpcHandlers() {
         _count: {
           select: { products: true },
         },
+        products: {
+          take: 1,
+          select: { imageUrl: true },
+        },
       },
     });
   });

@@ -37,8 +37,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('api:regenerateKey'),
 
   // Export commands
-  exportToExcel: (projectId: string) => 
+  exportProject: (projectId: string) => 
     ipcRenderer.invoke('export:excel', projectId),
+
+  // Window Controls
+  minimize: () => ipcRenderer.invoke('window:minimize'),
+  maximize: () => ipcRenderer.invoke('window:maximize'),
+  close: () => ipcRenderer.invoke('window:close'),
 });
 
 // TypeScript type definitions for the exposed API
@@ -56,7 +61,10 @@ export interface ElectronAPI {
   updateSettings: (settings: any) => Promise<void>;
   getApiKey: () => Promise<string>;
   regenerateApiKey: () => Promise<string>;
-  exportToExcel: (projectId: string) => Promise<string>;
+  exportProject: (projectId: string) => Promise<string>;
+  minimize: () => Promise<void>;
+  maximize: () => Promise<void>;
+  close: () => Promise<void>;
 }
 
 declare global {

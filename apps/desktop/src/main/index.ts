@@ -22,10 +22,26 @@ const createWindow = (): void => {
       sandbox: false
     },
     titleBarStyle: 'hidden',
-    titleBarOverlay: {
-      color: '#0f172a',
-      symbolColor: '#ffffff',
-    },
+    // Custom window controls handled by renderer
+  });
+
+  // Window Control Handlers
+  const { ipcMain } = require('electron');
+  
+  ipcMain.handle('window:minimize', () => {
+    mainWindow?.minimize();
+  });
+
+  ipcMain.handle('window:maximize', () => {
+    if (mainWindow?.isMaximized()) {
+      mainWindow?.unmaximize();
+    } else {
+      mainWindow?.maximize();
+    }
+  });
+
+  ipcMain.handle('window:close', () => {
+    mainWindow?.close();
   });
 
   // Load the index.html of the app.

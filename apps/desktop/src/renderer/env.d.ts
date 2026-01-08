@@ -14,7 +14,10 @@ export interface ElectronAPI {
   updateSettings: (settings: any) => Promise<void>;
   getApiKey: () => Promise<string>;
   regenerateApiKey: () => Promise<string>;
-  exportToExcel: (projectId: string) => Promise<string>;
+  exportProject: (projectId: string) => Promise<string>;
+  minimize: () => Promise<void>;
+  maximize: () => Promise<void>;
+  close: () => Promise<void>;
 }
 
 declare global {

@@ -3,11 +3,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
-import { Copy, RefreshCw } from 'lucide-react';
+import { Copy, RefreshCw, Check } from 'lucide-react';
 
 const SettingsPage = () => {
   const [apiKey, setApiKey] = useState('');
   const [settings, setSettings] = useState<any>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     loadSettings();
@@ -35,17 +36,18 @@ const SettingsPage = () => {
 
   const copyToClipboard = () => {
     navigator.clipboard.writeText(apiKey);
-    alert('Copied to clipboard!');
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   return (
-    <div className="p-8 max-w-4xl mx-auto space-y-8">
+    <div className="p-8 max-w-4xl mx-auto space-y-8 animate-in fade-in duration-500">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
-        <p className="text-slate-400 mt-2">Manage your API keys and application preferences.</p>
+        <h1 className="text-3xl font-heading font-bold tracking-tight text-foreground">Settings</h1>
+        <p className="text-muted-foreground mt-2">Manage your API keys and application preferences.</p>
       </div>
 
-      <Card className="bg-slate-900 border-slate-800">
+      <Card>
         <CardHeader>
           <CardTitle>API Configuration</CardTitle>
           <CardDescription>
@@ -59,16 +61,16 @@ const SettingsPage = () => {
               <Input 
                 value={apiKey} 
                 readOnly 
-                className="bg-slate-950 border-slate-700 font-mono text-slate-300" 
+                className="font-mono bg-muted/50" 
               />
               <Button variant="outline" size="icon" onClick={copyToClipboard} title="Copy Key">
-                <Copy className="h-4 w-4" />
+                {copied ? <Check className="h-4 w-4 text-green-500" /> : <Copy className="h-4 w-4" />}
               </Button>
               <Button variant="destructive" size="icon" onClick={handleRegenerateKey} title="Regenerate Key">
                 <RefreshCw className="h-4 w-4" />
               </Button>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-muted-foreground">
               Paste this key into the Chrome Extension popup to enable data syncing.
             </p>
           </div>

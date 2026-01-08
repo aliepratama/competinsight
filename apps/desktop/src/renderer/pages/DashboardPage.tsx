@@ -1,9 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, ExternalLink, BarChart3, TrendingUp, DollarSign, Package, BrainCircuit } from 'lucide-react';
+import { 
+  ArrowLeft, 
+  ArrowSquareOut as ExternalLink, 
+  ChartBar as BarChart3, 
+  TrendUp as TrendingUp, 
+  CurrencyDollar as DollarSign, 
+  Package, 
+  Info,
+  CaretDown,
+  Globe,
+  Robot
+} from '@phosphor-icons/react';
 import { ResponsiveBar } from '@nivo/bar';
+import { Separator } from '@/components/ui/separator';
 
 interface Product {
   id: string;
@@ -19,10 +31,6 @@ interface Product {
   segmentation?: string;
 }
 
-const formatCurrency = (amount: number) => {
-  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(amount);
-};
-
 const DashboardPage = () => {
   const [searchParams] = useSearchParams();
   const projectId = searchParams.get('projectId');
@@ -30,6 +38,7 @@ const DashboardPage = () => {
   const [projectName, setProjectName] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  const [timeRange, setTimeRange] = useState('7 Days');
 
   useEffect(() => {
     if (projectId) {
@@ -52,204 +61,151 @@ const DashboardPage = () => {
   };
 
   // KPIs
-  const totalProducts = products.length;
   const totalSales = products.reduce((acc, curr) => acc + curr.soldCount, 0);
-  const totalRevenue = products.reduce((acc, curr) => acc + (curr.price * curr.soldCount), 0);
-  const avgPrice = totalProducts > 0 ? products.reduce((acc, curr) => acc + curr.price, 0) / totalProducts : 0;
+  const totalReviews = products.reduce((acc, curr) => acc + (curr.reviewCount || 0), 0);
+  const chartData = products.slice(0, 10).map(p => ({
+    name: p.name.substring(0, 15) + '...',
+    sales: p.soldCount,
+    reviews: p.reviewCount
+  }));
 
-  // Chart Data: Top 10 Products by Sales
-  const chartData = [...products]
-    .sort((a, b) => b.soldCount - a.soldCount)
-    .slice(0, 10)
-    .map(p => ({
-      name: p.name.length > 20 ? p.name.substring(0, 20) + '...' : p.name,
-      sales: p.soldCount,
-      price: p.price
-    }));
-
-  if (!projectId) {
-    return <div className="p-8">No project selected.</div>;
-  }
+  if (!projectId) return <div className="p-8">No project selected.</div>;
 
   return (
-    <div className="p-8 space-y-8 min-h-screen pb-20">
-      {/* Header */}
-      <div className="flex items-center gap-4">
-        <Button variant="outline" size="icon" onClick={() => navigate('/')}>
-          <ArrowLeft className="h-4 w-4" />
+    <div className="p-8 max-w-7xl mx-auto space-y-8">
+      {/* Top Header Section */}
+      <div className="space-y-4">
+        <div>
+           <div className="text-sm font-medium text-muted-foreground mb-1">Overview</div>
+           <h1 className="text-3xl font-heading font-bold tracking-tight text-foreground">{projectName}</h1>
+           <p className="text-muted-foreground mt-2 max-w-3xl">
+              Monitor competitive landscape and performance for {projectName}. Configure analysis parameters and crawl settings from the menu.
+           </p>
+        </div>
+        
+        <Button variant="outline" className="gap-2 text-blue-500 border-blue-500/20 hover:bg-blue-500/10 hover:text-blue-600">
+           <Info className="w-4 h-4" />
+           Review analysis fundamentals
         </Button>
-        <div className="flex-1">
-          <h1 className="text-3xl font-bold tracking-tight">{projectName} Dashboard</h1>
-          <p className="text-slate-400">Market intelligence overview.</p>
-        </div>
-        <div className="flex gap-2">
-            <Button variant="outline" onClick={() => navigate(`/analysis?projectId=${projectId}`)}>
-              <BrainCircuit className="mr-2 h-4 w-4" />
-              Analysis
-            </Button>
-            <Button className="bg-green-600 hover:bg-green-700" onClick={async () => {
-              if (projectId) {
-                  try {
-                    setLoading(true); // Reusing loading state for feedback
-                    const res = await window.electronAPI.exportProject(projectId);
-                    alert(res);
-                  } catch (e) {
-                    alert('Export failed');
-                  } finally {
-                    setLoading(false);
-                  }
-              }
-            }}>
-              <ExternalLink className="mr-2 h-4 w-4" />
-              Export .xlsx
-            </Button>
-        </div>
       </div>
 
-      {loading ? (
-        <div className="text-center py-20 text-slate-500">Loading data...</div>
-      ) : (
-        <>
-          {/* KPI Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card className="bg-slate-900 border-slate-800">
-              <CardHeader className="flex flex-row items-center justify-between pb-2 text-slate-400">
-                <CardTitle className="text-sm font-medium">Total Products</CardTitle>
-                <Package className="h-4 w-4" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-white">{totalProducts}</div>
-              </CardContent>
-            </Card>
-            <Card className="bg-slate-900 border-slate-800">
-              <CardHeader className="flex flex-row items-center justify-between pb-2 text-slate-400">
-                <CardTitle className="text-sm font-medium">Total Volume (Sales)</CardTitle>
-                <BarChart3 className="h-4 w-4" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-blue-400">{totalSales.toLocaleString()}</div>
-              </CardContent>
-            </Card>
-            <Card className="bg-slate-900 border-slate-800">
-              <CardHeader className="flex flex-row items-center justify-between pb-2 text-slate-400">
-                <CardTitle className="text-sm font-medium">Est. Revenue</CardTitle>
-                <TrendingUp className="h-4 w-4" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-green-400">{formatCurrency(totalRevenue)}</div>
-              </CardContent>
-            </Card>
-            <Card className="bg-slate-900 border-slate-800">
-              <CardHeader className="flex flex-row items-center justify-between pb-2 text-slate-400">
-                <CardTitle className="text-sm font-medium">Avg. Price</CardTitle>
-                <DollarSign className="h-4 w-4" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-white">{formatCurrency(avgPrice)}</div>
-              </CardContent>
-            </Card>
-          </div>
+      {/* Time Range Selector */}
+      <div className="flex items-center gap-6 text-sm border-b border-border pb-4">
+         {['24 Hours', '7 Days', '30 Days'].map(range => (
+             <button 
+                key={range}
+                onClick={() => setTimeRange(range)}
+                className={`font-medium transition-colors ${timeRange === range ? 'text-blue-500' : 'text-muted-foreground hover:text-foreground'}`}
+             >
+                {range}
+             </button>
+         ))}
+         <div className="ml-auto text-xs text-muted-foreground uppercase tracking-wider">
+            {new Date().toLocaleDateString()} — {new Date(Date.now() + 86400000).toLocaleDateString()}
+         </div>
+      </div>
 
-          {/* Charts */}
-          {products.length > 0 && (
-            <Card className="col-span-4 bg-slate-900 border-slate-800 h-[400px]">
-              <CardHeader>
-                <CardTitle>Top 10 Selling Products</CardTitle>
-              </CardHeader>
-              <CardContent className="h-[320px]">
-                <ResponsiveBar
-                  data={chartData}
-                  keys={['sales']}
-                  indexBy="name"
-                  margin={{ top: 10, right: 30, bottom: 80, left: 60 }}
-                  padding={0.3}
-                  valueScale={{ type: 'linear' }}
-                  indexScale={{ type: 'band', round: true }}
-                  colors={{ scheme: 'nivo' }}
-                  borderColor={{ from: 'color', modifiers: [['darker', 1.6]] }}
-                  axisTop={null}
-                  axisRight={null}
-                  axisBottom={{
-                    tickSize: 5,
-                    tickPadding: 5,
-                    tickRotation: -45,
-                    legend: 'Product',
-                    legendPosition: 'middle',
-                    legendOffset: 70
-                  }}
-                  axisLeft={{
-                    tickSize: 5,
-                    tickPadding: 5,
-                    tickRotation: 0,
-                    legend: 'Sales Count',
-                    legendPosition: 'middle',
-                    legendOffset: -50
-                  }}
-                  labelSkipWidth={12}
-                  labelSkipHeight={12}
-                  labelTextColor={{ from: 'color', modifiers: [['darker', 1.6]] }}
-                  theme={{
-                    axis: {
-                      ticks: { text: { fill: '#94a3b8' } },
-                      legend: { text: { fill: '#94a3b8' } }
-                    },
-                    grid: { line: { stroke: '#334155' } },
-                    tooltip: { container: { color: '#000' } }
-                  }}
-                />
-              </CardContent>
-            </Card>
-          )}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
+         {/* Main Charts Column */}
+         <div className="lg:col-span-2 space-y-12">
+            
+            {/* Chart 1: Sales Volume */}
+            <div className="space-y-4">
+               <div>
+                  <h3 className="text-lg font-medium text-muted-foreground">Sales Volume</h3>
+                  <div className="text-3xl font-bold text-foreground mt-1">{totalSales.toLocaleString()}</div>
+               </div>
+               <div className="h-[200px] w-full border-b border-border border-dashed relative group">
+                  {/* Placeholder visualization for chart lines */}
+                  <div className="absolute inset-0 flex items-end justify-between px-2 pb-px">
+                      {chartData.map((d, i) => (
+                          <div key={i} className="w-full mx-1 bg-blue-500/20 hover:bg-blue-500 h-full transition-all rounded-t-sm" style={{ height: `${Math.random() * 80 + 20}%` }}></div>
+                      ))}
+                  </div>
+                  <div className="absolute bottom-0 w-full h-px bg-blue-500">
+                      <div className="absolute -top-1 left-0 w-2 h-2 bg-blue-500 rounded-full"></div>
+                      <div className="absolute -top-1 right-0 w-2 h-2 bg-blue-500 rounded-full"></div>
+                  </div>
+               </div>
+            </div>
 
-          {/* Detailed Table */}
-          <Card className="bg-slate-900 border-slate-800">
-            <CardHeader>
-              <CardTitle>Product Statistics</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left text-slate-400">
-                  <thead className="text-xs text-slate-200 uppercase bg-slate-950/50">
-                    <tr>
-                      <th className="px-6 py-3">Product Name</th>
-                      <th className="px-6 py-3">Store</th>
-                      <th className="px-6 py-3 text-right">Price</th>
-                      <th className="px-6 py-3 text-right">Sold</th>
-                      <th className="px-6 py-3 text-center">Rating</th>
-                      <th className="px-6 py-3 text-right">Reviews</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {products.map((product) => (
-                      <tr key={product.id} className="border-b border-slate-800 hover:bg-slate-800/50 transition-colors">
-                        <td className="px-6 py-4 font-medium text-white flex items-center gap-2">
-                          <div className="truncate max-w-[250px] cursor-help" title={product.name}>
-                            {product.name}
-                          </div>
-                          {product.sourceUrl && (
-                            <a href={product.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:text-blue-400">
-                              <ExternalLink className="h-3 w-3" />
-                            </a>
-                          )}
-                        </td>
-                        <td className="px-6 py-4">{product.storeName || '-'}</td>
-                        <td className="px-6 py-4 text-right">{formatCurrency(product.price)}</td>
-                        <td className="px-6 py-4 text-right">{product.soldCount.toLocaleString()}</td>
-                        <td className="px-6 py-4 text-center">
-                          <span className={`${product.rating >= 4.5 ? 'text-green-400' : 'text-yellow-400'}`}>
-                            {product.rating}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-right">{product.reviewCount.toLocaleString()}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </CardContent>
-          </Card>
-        </>
-      )}
+            {/* Chart 2: Reviews */}
+            <div className="space-y-4">
+               <div>
+                  <h3 className="text-lg font-medium text-muted-foreground">Total Reviews</h3>
+                  <div className="text-3xl font-bold text-foreground mt-1">{totalReviews.toLocaleString()}</div>
+               </div>
+               <div className="h-[200px] w-full border-b border-border border-dashed relative">
+                   <div className="absolute inset-0 flex items-end justify-between px-2 pb-px">
+                      {chartData.map((d, i) => (
+                          <div key={i} className="w-full mx-1 bg-indigo-500/20 hover:bg-indigo-500 h-full transition-all rounded-t-sm" style={{ height: `${Math.random() * 60 + 10}%` }}></div>
+                      ))}
+                  </div>
+                  <div className="absolute bottom-0 w-full h-px bg-indigo-500"></div>
+               </div>
+            </div>
+
+            <div className="space-y-2">
+                <h3 className="text-lg font-medium text-muted-foreground">Percent Cached (Sentiment)</h3>
+                <div className="text-3xl font-bold text-foreground">N/A</div>
+                <div className="h-[100px] w-full border-b border-border border-dashed flex items-end pb-px">
+                    <div className="w-full bg-slate-800/10 h-px"></div>
+                </div>
+            </div>
+
+         </div>
+
+         {/* Right Sidebar Column */}
+         <div className="space-y-10">
+            {/* Quick Actions / DNS Equivalent */}
+            <div className="space-y-4">
+                <h3 className="text-lg font-semibold text-foreground">Quick Actions</h3>
+                <div className="space-y-2">
+                    <div className="flex items-center justify-between text-sm">
+                       <span className="text-muted-foreground">Export Status</span>
+                       <span className="text-foreground font-medium">Ready</span>
+                    </div>
+                     <Separator />
+                    <Button variant="link" className="p-0 h-auto text-blue-500">Configure Exports</Button>
+                </div>
+            </div>
+
+            {/* Control Crawlers Block */}
+            <div className="space-y-4">
+                <h3 className="text-lg font-semibold text-foreground">Control Data Sources</h3>
+                <p className="text-sm text-muted-foreground">
+                    Manage how CompetInsight crawls competitor data. Block specific domains or set rate limits.
+                </p>
+                
+                <div className="space-y-3">
+                    <div className="border border-border rounded-md p-3 bg-card">
+                        <div className="flex items-center justify-between mb-2">
+                             <div className="font-medium text-sm">Block on all pages</div>
+                             <CaretDown className="w-4 h-4 text-muted-foreground" />
+                        </div>
+                    </div>
+                     <Button variant="link" className="p-0 h-auto text-blue-500 text-sm">See list of sources and learn more <ExternalLink className="inline w-3 h-3 ml-1" /></Button>
+                </div>
+            </div>
+
+            {/* Robots.txt Equivalent */}
+            <div className="space-y-4">
+                <h3 className="text-lg font-semibold text-foreground">Manage Analysis Rules</h3>
+                <p className="text-sm text-muted-foreground">
+                    Set how the NLP engine interprets sentiment. Customize keywords and stop words.
+                </p>
+                
+                 <div className="border border-border rounded-md p-3 bg-card">
+                    <div className="flex items-center justify-between">
+                            <div className="font-medium text-sm">Strict Sentiment Analysis</div>
+                            <CaretDown className="w-4 h-4 text-muted-foreground" />
+                    </div>
+                 </div>
+                 <Button variant="link" className="p-0 h-auto text-blue-500 text-sm">Learn more <ExternalLink className="inline w-3 h-3 ml-1" /></Button>
+            </div>
+
+         </div>
+      </div>
     </div>
   );
 };
