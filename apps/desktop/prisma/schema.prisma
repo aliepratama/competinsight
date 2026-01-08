@@ -1,0 +1,77 @@
+// This is your Prisma schema file for CompetInsight
+// Learn more: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./competinsight.db"
+}
+
+model Project {
+  id        String    @id @default(uuid())
+  name      String
+  category  String?
+  products  Product[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Product {
+  id           String   @id @default(uuid())
+  name         String
+  price        Float
+  soldCount    Int      @default(0)
+  rating       Float    @default(0)
+  reviewCount  Int      @default(0)
+  sentiment    String?  // Positif, Netral, Negatif
+  segmentation String?  // Star, Top Seller, Niche, Low Performer
+  brandName    String?
+  category     String?
+  projectId    String
+  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sourceUrl    String?
+  imageUrl     String?
+  storeName    String?
+  description  String?
+  scrapedAt    DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  reviews      Review[]
+  
+  @@index([projectId])
+  @@index([segmentation])
+  @@index([sentiment])
+}
+
+model Review {
+  id         String   @id @default(uuid())
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  reviewer   String
+  rating     Int      // 1-5 stars
+  date       String   // "9 bulan lalu"
+  comment    String
+  helpful    String?  // "11 orang terbantu"
+  sentiment  String?  // Positif, Netral, Negatif
+  confidence Float?   // 0-100, confidence score from NLP model
+  isManual   Boolean  @default(false) // True if manually labelled
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  
+  @@index([productId])
+  @@index([sentiment])
+  @@index([isManual])
+}
+
+model Setting {
+  id               String   @id @default(uuid())
+  apiKey           String   @unique
+  maxReviews       Int      @default(100)
+  reviewDelay      Int      @default(1500) // ms between pagination
+  autoAnalyzeNLP   Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}

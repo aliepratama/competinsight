@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "CompetInsight Collector",
+  "version": "1.0.0",
+  "description": "Smart marketplace data collector for CompetInsight",
+  "permissions": ["storage", "activeTab", "scripting"],
+  "host_permissions": [
+    "*://*.tokopedia.com/*",
+    "*://*.shopee.co.id/*",
+    "*://*.shopee.com/*",
+    "*://*.amazon.com/*",
+    "*://*.alibaba.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "CompetInsight"
+  },
+  "content_scripts": [{
+    "matches": ["<all_urls>"],
+    "js": ["content.js"],
+    "run_at": "document_idle"
+  }],
+  "background": {
+    "service_worker": "background.js"
+  }
+}

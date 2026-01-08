@@ -1,0 +1,31 @@
+node_modules/
+dist/
+build/
+*.log
+.DS_Store
+.env
+.env.local
+
+# Electron
+apps/desktop/out/
+apps/desktop/.webpack/
+
+# Extension
+apps/extension/dist/
+
+# Database
+apps/desktop/prisma/*.db
+apps/desktop/prisma/*.db-journal
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Bun
+bun.lockb
+
+# Documentation
+implementation_plan.md
+walkthrough.md

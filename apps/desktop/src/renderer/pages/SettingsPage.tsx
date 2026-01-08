@@ -1,0 +1,81 @@
+import React, { useEffect, useState } from 'react';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
+import { Copy, RefreshCw } from 'lucide-react';
+
+const SettingsPage = () => {
+  const [apiKey, setApiKey] = useState('');
+  const [settings, setSettings] = useState<any>(null);
+
+  useEffect(() => {
+    loadSettings();
+  }, []);
+
+  const loadSettings = async () => {
+    try {
+      const data = await window.electronAPI.getSettings();
+      if (data) {
+        setSettings(data);
+        const key = await window.electronAPI.getApiKey();
+        setApiKey(key);
+      }
+    } catch (error) {
+      console.error('Failed to load settings', error);
+    }
+  };
+
+  const handleRegenerateKey = async () => {
+    if (confirm('Are you sure? Old key will stop working immediately.')) {
+      const newKey = await window.electronAPI.regenerateApiKey();
+      setApiKey(newKey);
+    }
+  };
+
+  const copyToClipboard = () => {
+    navigator.clipboard.writeText(apiKey);
+    alert('Copied to clipboard!');
+  };
+
+  return (
+    <div className="p-8 max-w-4xl mx-auto space-y-8">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
+        <p className="text-slate-400 mt-2">Manage your API keys and application preferences.</p>
+      </div>
+
+      <Card className="bg-slate-900 border-slate-800">
+        <CardHeader>
+          <CardTitle>API Configuration</CardTitle>
+          <CardDescription>
+            Use this key to connect the Chrome Extension to this Desktop App.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <Label>Local API Key</Label>
+            <div className="flex gap-2">
+              <Input 
+                value={apiKey} 
+                readOnly 
+                className="bg-slate-950 border-slate-700 font-mono text-slate-300" 
+              />
+              <Button variant="outline" size="icon" onClick={copyToClipboard} title="Copy Key">
+                <Copy className="h-4 w-4" />
+              </Button>
+              <Button variant="destructive" size="icon" onClick={handleRegenerateKey} title="Regenerate Key">
+                <RefreshCw className="h-4 w-4" />
+              </Button>
+            </div>
+            <p className="text-xs text-slate-500">
+              Paste this key into the Chrome Extension popup to enable data syncing.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
+export default SettingsPage;
