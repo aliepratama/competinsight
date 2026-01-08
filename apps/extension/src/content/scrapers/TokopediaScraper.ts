@@ -59,7 +59,7 @@ export class TokopediaScraper extends BaseScraper {
     let currentPage = 1;
     let consecutiveFailures = 0;
 
-    // Scroll to review section to ensure elements handle lazy load if any
+    // Scroll to review section
     const reviewSection = document.querySelector('article');
     if (reviewSection) reviewSection.scrollIntoView({ behavior: 'smooth' });
     await this.delay(2000);
@@ -67,13 +67,11 @@ export class TokopediaScraper extends BaseScraper {
     while (reviews.length < maxReviews) {
       console.log(`[TokopediaScraper] Scraping page ${currentPage}, gathered ${reviews.length} reviews so far.`);
 
-      const reviewElements = document.querySelectorAll('article.css-15m2bcr'); // Class from research
+      // Use generic 'article' selector as container
+      const reviewElements = document.querySelectorAll('article');
       
       if (reviewElements.length === 0) {
-        // Retry logic or check if selectors changed
-        console.warn(`[TokopediaScraper] No reviews found on page ${currentPage} with selector 'article.css-15m2bcr'`);
-        // Try fallback selector? or just generic 'article' inside review container?
-        // sticking to plan for now.
+        console.warn(`[TokopediaScraper] No reviews found on page ${currentPage}`);
         consecutiveFailures++;
         if (consecutiveFailures > 2) break;
       } else {
@@ -83,26 +81,55 @@ export class TokopediaScraper extends BaseScraper {
       for (const article of Array.from(reviewElements)) {
         if (reviews.length >= maxReviews) break;
 
-        const reviewer = article.querySelector('span.css-1wnvjz2, div.css-k4rf3m')?.textContent?.trim() || 'Anonymous';
+        // 1. Reviewer Name (try .name class or fallback)
+        let reviewer = article.querySelector('.name')?.textContent?.trim();
+        if (!reviewer) {
+             // Fallback: look for bold span usually indicating name
+             const boldSpan = article.querySelector('span[style*="font-weight: 700"], span[class*="fn"]');
+             reviewer = boldSpan?.textContent?.trim() || 'Anonymous';
+        }
+
+        // 2. Rating (Stable data-testid)
         const ratingEl = article.querySelector('[data-testid="icnStarRating"]');
         const ratingLabel = ratingEl?.getAttribute('aria-label') || ''; // "bintang 5"
-        const rating = parseInt(ratingLabel.replace(/\D/g, '')) || 5; // Default to 5 if parse fail
+        const rating = parseInt(ratingLabel.replace(/\D/g, '')) || 5;
 
-        const date = article.querySelector('span.css-1698zjt')?.textContent?.trim() || '';
-        const comment = article.querySelector('span.css-16asv0v')?.textContent?.trim() || '';
+        // 3. Comment (Stable data-testid)
+        const rawComment = article.querySelector('[data-testid="lblItemUlasan"]')?.textContent || '';
+        const comment = this.cleanComment(rawComment);
+
+        // 4. Date (Regex match from container text if needed, or specific element)
+        // Strategy: Get text of specific date element if found, or search in all text nodes
+        let rawDate = '';
+        const allTextElements = Array.from(article.querySelectorAll('p, span'));
+        // Find the element that likely contains the date pattern
+        const dateEl = allTextElements.find(el => 
+            el.textContent && /(\d+\s+(menit|jam|hari|minggu|bulan|tahun)\s+lalu)/i.test(el.textContent)
+        );
+        if (dateEl) rawDate = dateEl.textContent || '';
         
-        // Helpful count
-        const helpfulEl = Array.from(article.querySelectorAll('span')).find(s => s.textContent?.includes('terbantu'));
+        const date = this.cleanDate(rawDate);
+
+        // 5. Helpful count
+
+        // 5. Helpful count
+        const helpfulEl = allTextElements.find(s => s.textContent?.includes('terbantu'));
         const helpful = helpfulEl ? helpfulEl.textContent?.trim() : '0';
 
-        // Avoid adding if empty comment (optional, but keep for now)
-        reviews.push({
-          reviewer,
-          rating,
-          date,
-          comment,
-          helpful
-        });
+        // Filter duplicates or empty
+        if (reviewer && (comment || rating)) {
+            // Check if already added (simple check based on comment+reviewer to avoid infinite loop dupes)
+            const exists = reviews.some(r => r.reviewer === reviewer && r.comment === comment);
+            if (!exists) {
+                reviews.push({
+                  reviewer,
+                  rating,
+                  date,
+                  comment,
+                  helpful
+                });
+            }
+        }
       }
 
       if (reviews.length >= maxReviews) break;
@@ -115,11 +142,26 @@ export class TokopediaScraper extends BaseScraper {
       }
 
       nextButton.click();
-      await this.delay(2000 + Math.random() * 1000); // Random delay 2-3s
+      await this.delay(2000 + Math.random() * 1000); 
       currentPage++;
     }
 
     return reviews;
+  }
+
+  // --- Cleaning Pipeline ---
+
+  private cleanDate(rawInfo: string): string {
+    // Extracts "2 minggu lalu" from raw text like "2 minggu laluE***w..."
+    const datePattern = /(\d+\s+(menit|jam|hari|minggu|bulan|tahun)\s+lalu)/i;
+    const match = rawInfo.match(datePattern);
+    return match ? match[0] : '';
+  }
+
+  private cleanComment(raw: string): string {
+    // Remove potential noise if container text is grabbed
+    // For now just trim, but can expand to remove "Varian: ..." if detected at start/end
+    return raw.trim();
   }
 
   // --- Helpers ---
@@ -127,6 +169,7 @@ export class TokopediaScraper extends BaseScraper {
   private parsePrice(text: string): number {
     return parseInt(text.replace(/\D/g, '')) || 0;
   }
+
 
   private parseSoldCount(text: string): number {
     // "Terjual 750+" -> 750

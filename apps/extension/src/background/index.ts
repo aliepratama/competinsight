@@ -1,6 +1,7 @@
-import { SyncPayload } from '@competinsight/shared';
+import { SyncPayload, APP_CONSTANTS } from '@competinsight/shared';
 
-const API_URL = 'http://127.0.0.1:3456/api';
+// Used in fetch below
+const BASE_URL = APP_CONSTANTS.API_BASE_URL; // http://localhost:3456
 
 // Listen for messages from Content Script
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -21,7 +22,7 @@ async function syncToApi(payload: SyncPayload) {
     }
 
     // 2. POST to Local API
-    const response = await fetch(`${API_URL}/sync`, {
+    const response = await fetch(`${BASE_URL}${APP_CONSTANTS.API_ENDPOINTS.SYNC}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
