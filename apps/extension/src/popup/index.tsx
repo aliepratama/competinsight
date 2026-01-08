@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../index.css';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SquaresFour, CloudArrowUp, CheckCircle, Warning, CircleNotch, CloudSlash } from '@phosphor-icons/react';
+import { Card, CardContent } from '@/components/ui/card';
 
 const API_Base = 'http://127.0.0.1:3456/api';
 
@@ -9,11 +15,12 @@ const Popup = () => {
   const [projects, setProjects] = useState<Array<{ id: string; name: string }>>([]);
   const [selectedProject, setSelectedProject] = useState('');
   const [status, setStatus] = useState('');
+  const [statusType, setStatusType] = useState<'info' | 'success' | 'error'>('info');
   const [loading, setLoading] = useState(false);
   const [maxReviews, setMaxReviews] = useState(100);
+  const [isOffline, setIsOffline] = useState(false);
 
   useEffect(() => {
-    // Load API Key
     chrome.storage.local.get(['apiKey', 'lastProject'], (result) => {
       if (result.apiKey) {
         setApiKey(result.apiKey);
@@ -31,11 +38,17 @@ const Popup = () => {
       if (res.ok) {
         const data = await res.json();
         setProjects(data.projects);
+        setIsOffline(false);
+        setStatus('');
       } else {
         setStatus('Failed to connect to Desktop App. Is it running?');
+        setStatusType('error');
+        setIsOffline(true);
       }
     } catch (e) {
       setStatus('Desktop App offline');
+      setStatusType('error');
+      setIsOffline(true);
     }
   };
 
@@ -43,25 +56,29 @@ const Popup = () => {
     chrome.storage.local.set({ apiKey });
     fetchProjects(apiKey);
     setStatus('API Key saved!');
+    setStatusType('success');
   };
 
   const handleCollect = async () => {
+    if (isOffline) return;
+
     if (!selectedProject || !apiKey) {
       setStatus('Please select a project and set API Key');
+      setStatusType('error');
       return;
     }
 
     setLoading(true);
     setStatus('Scanning...');
+    setStatusType('info');
 
-    // Save project selection
     chrome.storage.local.set({ lastProject: selectedProject });
 
-    // Send message to Content Script
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     
     if (!tab.id) {
        setStatus('No active tab');
+       setStatusType('error');
        setLoading(false);
        return;
     }
@@ -76,73 +93,129 @@ const Popup = () => {
       setLoading(false);
       if (chrome.runtime.lastError) {
         setStatus('Error: Refresh page or check permissions');
+        setStatusType('error');
       } else if (response && response.success) {
         setStatus(`Success! Collected ${response.count} product(s)`);
+        setStatusType('success');
       } else {
         setStatus(`Failed: ${response?.error || 'Unknown error'}`);
+        setStatusType('error');
       }
     });
   };
 
   return (
-    <div className="w-80 p-4 bg-slate-900 text-white min-h-[400px]">
-      <h1 className="text-xl font-bold mb-4 text-blue-400">CompetInsight</h1>
-      
-      <div className="mb-4">
-        <label className="block text-sm mb-1 text-slate-400">API Key</label>
-        <div className="flex gap-2">
-          <input 
-            type="password" 
-            value={apiKey} 
-            onChange={(e) => setApiKey(e.target.value)}
-            className="flex-1 bg-slate-800 border border-slate-700 rounded px-2 py-1 text-sm"
-          />
-          <button onClick={handleSaveKey} className="bg-blue-600 hover:bg-blue-500 px-3 py-1 rounded text-xs">
-            Save
-          </button>
-        </div>
+    <div className="w-[350px] p-4 bg-background text-foreground min-h-[450px] flex flex-col font-sans">
+      <div className="flex items-center gap-3 mb-6">
+         <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-900/20">
+            <SquaresFour weight="fill" className="text-white w-5 h-5" />
+         </div>
+         <div>
+            <h1 className="font-heading font-bold text-lg tracking-tight leading-tight">CompetInsight</h1>
+            <p className="text-xs text-muted-foreground">Extension Helper</p>
+         </div>
       </div>
 
-      <div className="mb-4">
-        <label className="block text-sm mb-1 text-slate-400">Target Project</label>
-        <select 
-          value={selectedProject} 
-          onChange={(e) => setSelectedProject(e.target.value)}
-          className="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1 text-sm"
-        >
-          <option value="">Select Project...</option>
-          {projects.map(p => (
-            <option key={p.id} value={p.id}>{p.name}</option>
-          ))}
-        </select>
-        {projects.length === 0 && apiKey && (
-          <p className="text-xs text-yellow-500 mt-1">No projects found. Create one in Desktop App.</p>
+      <div className="space-y-4 flex-1">
+        <div className="space-y-2">
+          <Label className="text-xs font-semibold uppercase text-muted-foreground tracking-wider">Configuration</Label>
+          <div className="flex gap-2">
+            <Input 
+              type="password" 
+              value={apiKey} 
+              onChange={(e) => setApiKey(e.target.value)}
+              placeholder="Paste API Key here..."
+              className="flex-1 font-mono text-xs"
+            />
+            <Button onClick={handleSaveKey} size="sm" variant="outline">
+              Save
+            </Button>
+          </div>
+        </div>
+
+        {/* Offline / Online Content */}
+        {isOffline ? (
+           <Card className="border-dashed border-2 border-destructive/20 bg-destructive/5">
+              <CardContent className="flex flex-col items-center justify-center py-8 text-center">
+                  <CloudSlash className="w-8 h-8 text-destructive mb-2" />
+                  <h3 className="font-semibold text-destructive">Desktop App Offline</h3>
+                  <p className="text-xs text-muted-foreground mt-1 max-w-[200px]">
+                    Please ensure the CompetInsight Desktop App is running to collect data.
+                  </p>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={() => fetchProjects(apiKey)}
+                    className="mt-4 gap-2"
+                  >
+                    <CircleNotch weight="bold" /> Retry Connection
+                  </Button>
+              </CardContent>
+           </Card>
+        ) : (
+           <>
+             <div className="space-y-2">
+               <Label className="text-xs font-semibold uppercase text-muted-foreground tracking-wider">Target Project</Label>
+                <Select value={selectedProject} onValueChange={setSelectedProject}>
+                   <SelectTrigger>
+                      <SelectValue placeholder="Select Project..." />
+                   </SelectTrigger>
+                   <SelectContent>
+                      {projects.map(p => (
+                        <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                      ))}
+                   </SelectContent>
+                </Select>
+                {projects.length === 0 && apiKey && (
+                  <p className="text-xs text-yellow-500 mt-1 flex items-center gap-1">
+                    <Warning /> No projects found. Check Desktop App.
+                  </p>
+                )}
+             </div>
+             
+             <div className="space-y-2">
+               <Label className="text-xs font-semibold uppercase text-muted-foreground tracking-wider">Max Reviews</Label>
+                <Input 
+                   type="number" 
+                   value={maxReviews} 
+                   onChange={(e) => setMaxReviews(Number(e.target.value))}
+                />
+             </div>
+           </>
         )}
       </div>
-      
-      <div className="mb-6">
-        <label className="block text-sm mb-1 text-slate-400">Max Reviews</label>
-         <input 
-            type="number" 
-            value={maxReviews} 
-            onChange={(e) => setMaxReviews(Number(e.target.value))}
-            className="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1 text-sm"
-          />
+
+      <div className="mt-6 space-y-4">
+        {status && !isOffline && (
+          <div className={`p-3 rounded-md text-xs flex items-center gap-2 border ${
+            statusType === 'error' ? 'bg-destructive/10 text-destructive border-destructive/20' : 
+            statusType === 'success' ? 'bg-green-500/10 text-green-600 border-green-500/20 dark:text-green-400' : 
+            'bg-muted text-muted-foreground border-border'
+          }`}>
+             {statusType === 'error' && <Warning className="w-4 h-4 shrink-0" />}
+             {statusType === 'success' && <CheckCircle className="w-4 h-4 shrink-0" />}
+             {statusType === 'info' && <CircleNotch className="w-4 h-4 shrink-0 animate-spin" />}
+             {status}
+          </div>
+        )}
+
+        <Button 
+          onClick={handleCollect} 
+          disabled={loading || isOffline}
+          className="w-full gap-2"
+          variant={isOffline ? "secondary" : "default"}
+        >
+          {loading ? (
+             <>
+               <CircleNotch className="w-4 h-4 animate-spin" /> Collecting...
+             </>
+          ) : (
+             <>
+               <CloudArrowUp className="w-4 h-4" /> {isOffline ? 'Desktop App Offline' : 'Collect Data'}
+             </>
+          )}
+        </Button>
       </div>
-
-      <button 
-        onClick={handleCollect} 
-        disabled={loading}
-        className={`w-full py-2 rounded font-semibold ${loading ? 'bg-slate-600' : 'bg-green-600 hover:bg-green-500'}`}
-      >
-        {loading ? 'Collecting...' : 'Collect Data'}
-      </button>
-
-      {status && (
-        <div className="mt-4 p-2 bg-slate-800 rounded text-xs text-center border border-slate-700">
-          {status}
-        </div>
-      )}
     </div>
   );
 };
