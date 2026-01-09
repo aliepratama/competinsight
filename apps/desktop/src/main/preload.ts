@@ -39,6 +39,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Export commands
   exportProject: (projectId: string) => 
     ipcRenderer.invoke('export:excel', projectId),
+  exportProjectCsv: (projectId: string) => 
+    ipcRenderer.invoke('export:csv', projectId),
+  
+  // Debug
+  debugFixDates: (projectId: string) => 
+    ipcRenderer.invoke('debug:fixDates', projectId),
+
+  // Generic invoke for dynamic calls
+  invoke: (channel: string, ...args: any[]) => ipcRenderer.invoke(channel, ...args),
 
   // Window Controls
   minimize: () => ipcRenderer.invoke('window:minimize'),
@@ -62,9 +71,12 @@ export interface ElectronAPI {
   getApiKey: () => Promise<string>;
   regenerateApiKey: () => Promise<string>;
   exportProject: (projectId: string) => Promise<string>;
+  exportProjectCsv: (projectId: string) => Promise<string>;
+  debugFixDates: (projectId: string) => Promise<{ fixed: number }>;
   minimize: () => Promise<void>;
   maximize: () => Promise<void>;
   close: () => Promise<void>;
+  invoke: (channel: string, ...args: any[]) => Promise<any>;
 }
 
 declare global {

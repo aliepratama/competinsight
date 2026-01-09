@@ -74,14 +74,20 @@ const Popup = () => {
 
     chrome.storage.local.set({ lastProject: selectedProject });
 
+    console.log('[Popup] handleCollect triggered');
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     
+    console.log('[Popup] Active tab:', tab);
+
     if (!tab.id) {
+       console.error('[Popup] No active tab ID found');
        setStatus('No active tab');
        setStatusType('error');
        setLoading(false);
        return;
     }
+
+    console.log(`[Popup] Sending message to tab ${tab.id} (${tab.url})`);
 
     chrome.tabs.sendMessage(tab.id, {
       action: 'COLLECT_DATA',
@@ -90,9 +96,13 @@ const Popup = () => {
         maxReviews: maxReviews
       }
     }, (response) => {
+      console.log('[Popup] Response received:', response);
+      console.log('[Popup] LastError:', chrome.runtime.lastError);
+
       setLoading(false);
       if (chrome.runtime.lastError) {
-        setStatus('Error: Refresh page or check permissions');
+        console.error('[Popup] Runtime Error:', chrome.runtime.lastError.message);
+        setStatus(`Error: ${chrome.runtime.lastError.message}`);
         setStatusType('error');
       } else if (response && response.success) {
         setStatus(`Success! Collected ${response.count} product(s)`);

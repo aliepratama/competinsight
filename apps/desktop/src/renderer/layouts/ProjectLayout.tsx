@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { Outlet, useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { useTheme } from '@/components/ThemeProvider';
 import { 
-  SquaresFour, 
   Gear, 
   Sun, 
   Moon, 
@@ -12,35 +11,74 @@ import {
   ChatText,
   UploadSimple as Export,
   House,
-  MagnifyingGlass
+  MagnifyingGlass,
+  Flask,
+  Storefront
 } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import WindowControls from '@/components/WindowControls';
 import { Badge } from '@/components/ui/badge';
 
+interface Product {
+  id: string;
+  name: string;
+}
+
 const ProjectLayout = () => {
   const { theme, setTheme } = useTheme();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const projectId = searchParams.get('projectId');
+  const initialProductId = searchParams.get('productId');
   const navigate = useNavigate();
   const location = useLocation();
   const [projectName, setProjectName] = useState('Loading...');
+  
+  // Global Product State
+  const [products, setProducts] = useState<Product[]>([]);
+  const [selectedProductId, setSelectedProductId] = useState<string>(initialProductId || '');
 
   useEffect(() => {
     if (projectId) {
       window.electronAPI.getProject(projectId).then(p => {
         if (p) setProjectName(p.name);
       });
+      loadProducts(projectId);
     }
   }, [projectId]);
 
+  // Sync selectedProductId to URL when it changes
+  useEffect(() => {
+    if (selectedProductId) {
+      const newParams = new URLSearchParams(searchParams);
+      newParams.set('productId', selectedProductId);
+      setSearchParams(newParams);
+    }
+  }, [selectedProductId]);
+
+  const loadProducts = async (id: string) => {
+    try {
+      const data = await window.electronAPI.listProducts(id);
+      setProducts(data);
+      if (data.length > 0 && !selectedProductId) {
+        // Auto-select first product if none selected
+        setSelectedProductId(data[0].id);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   const sidebarItems = [
     { label: 'Overview', icon: House, path: '/dashboard' },
-    { label: 'Analysis', icon: ChartLineUp, path: '/analysis' },
     { label: 'Reviews', icon: ChatText, path: '/reviews' },
+    { label: 'Training Lab', icon: Flask, path: '/training' },
+    { label: 'Analysis', icon: ChartLineUp, path: '/analysis' },
     { label: 'Export Data', icon: Export, path: '/export' },
   ];
+
+  const showProductSelector = location.pathname !== '/dashboard';
 
   return (
     <div className="flex flex-col h-screen bg-background text-foreground transition-colors duration-300">
@@ -57,21 +95,39 @@ const ProjectLayout = () => {
              
              <div className="h-6 w-px bg-border hidden sm:block"></div>
 
-             <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
-                    <SquaresFour weight="fill" className="text-primary w-5 h-5" />
+             <div className="flex items-center gap-2 max-w-[200px] sm:max-w-[300px]">
+                <div className="w-8 h-8 rounded-lg bg-primary/10 flex-shrink-0 flex items-center justify-center">
+                    <Storefront weight="fill" className="text-primary w-5 h-5" />
                 </div>
                 {/* Replaced Search with Project Title */}
-                <h1 className="font-heading font-semibold text-lg tracking-tight">{projectName}</h1>
-                <Badge variant="outline" className="ml-2 bg-muted/50 text-muted-foreground font-normal">
-                    Free Plan
-                </Badge>
+                <h1 className="font-heading font-semibold text-lg tracking-tight truncate" title={projectName}>
+                    {projectName}
+                </h1>
              </div>
           </div>
 
           {/* Right: Actions + Window Controls */}
           <div className="flex items-center h-full">
             <div className="flex items-center gap-3 no-drag-region mr-2">
+              
+              {showProductSelector && products.length > 0 && (
+                 <div className="flex items-center gap-2 mr-4 max-w-[300px]">
+                    <span className="text-sm text-muted-foreground hidden lg:inline whitespace-nowrap">One product selected:</span>
+                    <Select value={selectedProductId} onValueChange={setSelectedProductId}>
+                      <SelectTrigger className="w-[180px] h-9 bg-background/50 border-border">
+                        <div className="truncate text-left block w-full pr-2">
+                            <SelectValue placeholder="Select Product" />
+                        </div>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {products.map(p => (
+                          <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                 </div>
+              )}
+
               <Button 
                 variant="ghost" 
                 size="icon" 
@@ -112,7 +168,7 @@ const ProjectLayout = () => {
                             key={item.label}
                             variant={isActive ? "secondary" : "ghost"}
                             className={`w-full justify-start gap-3 ${isActive ? 'bg-secondary text-secondary-foreground font-medium' : 'text-muted-foreground'}`}
-                            onClick={() => navigate(`${item.path}?projectId=${projectId}`)}
+                            onClick={() => navigate(`${item.path}?projectId=${projectId}${selectedProductId ? `&productId=${selectedProductId}` : ''}`)}
                         >
                             <item.icon className="w-4 h-4" />
                             {item.label}
@@ -134,7 +190,7 @@ const ProjectLayout = () => {
 
          {/* Content Area */}
          <main className="flex-1 overflow-auto bg-background">
-            <Outlet />
+            <Outlet context={{ selectedProductId, products }} />
          </main>
       </div>
     </div>

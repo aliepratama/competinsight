@@ -114,15 +114,30 @@ export async function startApiServer(): Promise<void> {
         // Insert reviews if provided
         if (reviewsData && reviewsData.length > 0) {
           await prisma.review.createMany({
-            data: reviewsData.map((review) => ({
-              reviewer: review.reviewer,
-              rating: review.rating,
-              date: review.date,
-              comment: review.comment,
-              helpful: review.helpful,
-              sentiment: review.sentiment,
-              productId: product.id,
-            })),
+            data: reviewsData.map((review) => {
+              // Parse date safely
+              let validDate = new Date();
+              try {
+                  const parsedDate = new Date(review.date);
+                  if (!isNaN(parsedDate.getTime())) {
+                      validDate = parsedDate;
+                  } else {
+                      console.warn(`[API] Invalid date received: ${review.date}, using current date.`);
+                  }
+              } catch (e) {
+                  console.error(`[API] Date parsing error for ${review.date}:`, e);
+              }
+              
+              return {
+                reviewer: review.reviewer,
+                rating: review.rating,
+                date: validDate,
+                comment: review.comment,
+                helpful: review.helpful,
+                sentiment: review.sentiment,
+                productId: product.id,
+              };
+            }),
           });
         }
       }

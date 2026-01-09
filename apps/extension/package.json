@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && bun build ./src/content/index.ts --outfile ./dist/content.js --target browser",
     "preview": "vite preview"
   },
   "dependencies": {

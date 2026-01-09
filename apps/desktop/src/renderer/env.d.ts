@@ -1,5 +1,11 @@
 /// <reference types="vite/client" />
 
+declare module 'ml5';
+
+
+
+declare module 'react-wordcloud';
+
 export interface ElectronAPI {
   createProject: (name: string, category?: string) => Promise<any>;
   listProjects: () => Promise<any[]>;
@@ -18,6 +24,7 @@ export interface ElectronAPI {
   minimize: () => Promise<void>;
   maximize: () => Promise<void>;
   close: () => Promise<void>;
+  invoke: (channel: string, ...args: any[]) => Promise<any>;
 }
 
 declare global {

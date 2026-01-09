@@ -8,13 +8,22 @@ import {
   Check, 
   X,
   CaretDown,
-  Info 
+  Info,
+  Robot,
+  Lightning,
+  Tag
 } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { 
+  DropdownMenu, 
+  DropdownMenuContent, 
+  DropdownMenuItem, 
+  DropdownMenuTrigger 
+} from "@/components/ui/dropdown-menu";
 import { Label } from '@/components/ui/label';
 import { useTheme } from '@/components/ThemeProvider';
 import { Loader2 } from 'lucide-react';
@@ -39,40 +48,27 @@ const ReviewsPage = () => {
   const { theme } = useTheme();
   const [searchParams] = useSearchParams(); // ?projectId=...
   const projectId = searchParams.get('projectId');
+  const productId = searchParams.get('productId');
   
-  const [products, setProducts] = useState<Product[]>([]);
-  const [selectedProductId, setSelectedProductId] = useState<string>('');
+  // Products now managed by Layout
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [analyzing, setAnalyzing] = useState(false);
 
   // Editing State
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editSentiment, setEditSentiment] = useState<string>('Netral');
 
   useEffect(() => {
-    if (projectId) {
-      loadProducts(projectId);
+    if (productId) {
+      loadReviews(productId);
     }
-  }, [projectId]);
+  }, [productId]);
 
-  useEffect(() => {
-    if (selectedProductId) {
-      loadReviews(selectedProductId);
-    }
-  }, [selectedProductId]);
 
-  const loadProducts = async (id: string) => {
-    try {
-      const data = await window.electronAPI.listProducts(id);
-      setProducts(data);
-      if (data.length > 0 && !selectedProductId) {
-        setSelectedProductId(data[0].id);
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
+
+
 
   const loadReviews = async (prodId: string) => {
     setLoading(true);
@@ -81,6 +77,19 @@ const ReviewsPage = () => {
       setReviews(data);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleAutoLabel = async () => {
+    if (!productId) return;
+    setAnalyzing(true);
+    try {
+      await window.electronAPI.bulkAutoFillSentiment(productId);
+      await loadReviews(productId);
+    } catch (e) {
+      alert('Auto-labeling failed: ' + e);
+    } finally {
+      setAnalyzing(false);
     }
   };
 
@@ -106,13 +115,13 @@ const ReviewsPage = () => {
       
       {/* Header Section */}
       <div className="space-y-1">
-         <div className="text-sm font-medium text-muted-foreground">Reviews</div>
-         <h1 className="text-3xl font-heading font-bold tracking-tight text-foreground">Records</h1>
+         <div className="text-sm font-medium text-muted-foreground">Data Management</div>
+         <h1 className="text-3xl font-heading font-bold tracking-tight text-foreground">Customer Reviews</h1>
          <p className="text-muted-foreground max-w-4xl">
-             Configure review labels and review proxy status of your analysis.
+             Manage and label customer reviews to improve sentiment analysis accuracy.
          </p>
          <Button variant="outline" size="sm" className="mt-2 text-blue-500 border-blue-500/20 hover:bg-blue-500/10 hover:text-blue-600 h-8 gap-2">
-            <Info className="w-4 h-4" /> Reviews documentation
+            <Info className="w-4 h-4" /> Labelling Guidelines
          </Button>
       </div>
 
@@ -123,23 +132,8 @@ const ReviewsPage = () => {
          <div className="p-4 border-b border-border bg-muted/20 space-y-4">
              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                  <div>
-                    <h3 className="font-semibold text-foreground">Review management for {products.find(p => p.id === selectedProductId)?.name || '...'}</h3>
-                    <p className="text-sm text-muted-foreground mt-1">Review, add, and edit sentiment labels. Edits will go into effect immediately.</p>
-                 </div>
-                 
-                 {/* Product Selector (Context Switcher) */}
-                 <div className="flex items-center gap-2">
-                     <span className="text-sm text-muted-foreground whitespace-nowrap">Context:</span>
-                     <Select value={selectedProductId} onValueChange={setSelectedProductId}>
-                        <SelectTrigger className="w-[200px] h-9 bg-background">
-                            <SelectValue placeholder="Select Product" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {products.map(p => (
-                                <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
-                            ))}
-                        </SelectContent>
-                     </Select>
+                     <h3 className="font-semibold text-foreground">Review Dataset</h3>
+                    <p className="text-sm text-muted-foreground mt-1">View, search, and manually correct sentiment labels. Changes are saved automatically.</p>
                  </div>
              </div>
 
@@ -156,9 +150,25 @@ const ReviewsPage = () => {
                       onChange={(e) => setSearchQuery(e.target.value)}
                     />
                  </div>
-                 <Button className="bg-blue-600 hover:bg-blue-700 text-white gap-2">
-                    <Plus className="w-4 h-4" /> Add record
-                 </Button>
+                 
+                 <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button className="bg-blue-600 hover:bg-blue-700 text-white gap-2">
+                         {analyzing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Tag className="w-4 h-4" />}
+                         Label Review <CaretDown className="w-3 h-3 opacity-50" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-[160px]">
+                      <DropdownMenuItem onClick={handleAutoLabel} disabled={analyzing || !productId}>
+                         <Lightning className="w-4 h-4 mr-2 text-purple-500" />
+                         Auto Label
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => alert("Manual label definition feature coming soon!")}>
+                         <PencilSimple className="w-4 h-4 mr-2 text-blue-500" />
+                         Define Label
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                 </DropdownMenu>
              </div>
          </div>
 
@@ -168,11 +178,11 @@ const ReviewsPage = () => {
                  <thead className="bg-muted/50 text-xs uppercase text-muted-foreground font-medium">
                      <tr>
                          <th className="px-4 py-3 w-10"></th>
-                         <th className="px-4 py-3">Type</th>
-                         <th className="px-4 py-3">Reviewer (Name)</th>
-                         <th className="px-4 py-3">Content</th>
-                         <th className="px-4 py-3">Proxy status (Confidence)</th>
-                         <th className="px-4 py-3">TTL (Date)</th>
+                         <th className="px-4 py-3 w-[120px]">Sentiment</th>
+                         <th className="px-4 py-3 w-[150px]">Date</th>
+                         <th className="px-4 py-3 w-[200px]">Reviewer</th>
+                         <th className="px-4 py-3">Comment</th>
+                         <th className="px-4 py-3 w-[120px]">Confidence</th>
                          <th className="px-4 py-3 text-right">Actions</th>
                      </tr>
                  </thead>
@@ -201,8 +211,11 @@ const ReviewsPage = () => {
                                         variant={review.sentiment === 'Positif' ? 'default' : review.sentiment === 'Negatif' ? 'destructive' : 'secondary'} 
                                         className="font-mono text-xs uppercase"
                                      >
-                                         {review.sentiment === 'Positif' ? 'POS' : review.sentiment === 'Negatif' ? 'NEG' : 'NEU'}
+                                         {review.sentiment || 'UNLABELLED'}
                                      </Badge>
+                                 </td>
+                                 <td className="px-4 py-3 text-sm text-muted-foreground whitespace-nowrap">
+                                     {new Date(review.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
                                  </td>
                                  <td className="px-4 py-3 font-medium text-foreground max-w-[150px] truncate" title={review.reviewer}>
                                      {review.reviewer}
@@ -212,17 +225,17 @@ const ReviewsPage = () => {
                                  </td>
                                  <td className="px-4 py-3">
                                      <div className="flex items-center gap-2">
-                                         {review.confidence ? (
-                                            <span className="text-orange-500 flex items-center gap-1 bg-orange-500/10 px-1.5 py-0.5 rounded text-xs">
-                                                DNS only <span className="text-muted-foreground ml-1 font-mono">{Math.round(review.confidence)}%</span>
+                                         {review.isManual ? (
+                                            <Badge variant="outline" className="text-xs bg-muted text-muted-foreground font-normal">Manual</Badge>
+                                         ) : review.confidence !== null && review.confidence !== undefined ? (
+                                            <span className={`text-xs font-mono px-1.5 py-0.5 rounded ${review.confidence > 0.8 ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'}`}>
+                                                {/* Handle both 0-1 and 0-100 ranges gracefully */}
+                                                {(review.confidence <= 1 ? review.confidence * 100 : review.confidence).toFixed(1)}%
                                             </span>
                                          ) : (
-                                            <span className="text-muted-foreground">Proxied</span>
+                                            <span className="text-xs text-muted-foreground">-</span>
                                          )}
                                      </div>
-                                 </td>
-                                 <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
-                                     Auto ({review.date})
                                  </td>
                                  <td className="px-4 py-3 text-right">
                                      {editingId === review.id ? (

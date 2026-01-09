@@ -52,7 +52,7 @@ model Review {
   product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   reviewer   String
   rating     Int      // 1-5 stars
-  date       String   // "9 bulan lalu"
+  date       DateTime // Scraped date or created date
   comment    String
   helpful    String?  // "11 orang terbantu"
   sentiment  String?  // Positif, Netral, Negatif
@@ -72,6 +72,21 @@ model Setting {
   maxReviews       Int      @default(100)
   reviewDelay      Int      @default(1500) // ms between pagination
   autoAnalyzeNLP   Boolean  @default(true)
+  customStopwords  String?  // JSON string
+  slangMap         String?  // JSON string
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
+}
+
+model TrainingLog {
+  id              Int      @id @default(autoincrement())
+  algorithm       String   // "Naive Bayes", "Decision Tree", "Random Forest"
+  accuracy        Float
+  f1Score         Float?
+  splitRatio      String   // "80:10:10"
+  hyperparameters String   // JSON string
+  optimization    String?  // "Grid", "Random"
+  modelPath       String?
+  datasetSize     Int
+  createdAt       DateTime @default(now())
 }

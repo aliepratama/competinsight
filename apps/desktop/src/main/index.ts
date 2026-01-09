@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, ipcMain } from 'electron';
 import path from 'path';
 import { startApiServer } from './api-server';
 import { setupIpcHandlers } from './ipc-handlers';
@@ -26,7 +26,7 @@ const createWindow = (): void => {
   });
 
   // Window Control Handlers
-  const { ipcMain } = require('electron');
+
   
   ipcMain.handle('window:minimize', () => {
     mainWindow?.minimize();
@@ -63,7 +63,7 @@ app.whenReady().then(async () => {
   await startApiServer();
 
   // Setup IPC Handlers
-  setupIpcHandlers();
+  setupIpcHandlers(ipcMain);
   
   createWindow();
 

@@ -4,7 +4,13 @@ import { setupContainer } from './container';
 import { IMarketplaceScraper } from './interfaces/IMarketplaceScraper';
 
 // Initialize DI
-setupContainer();
+console.log('[CompetInsight] Content script starting...');
+try {
+  setupContainer();
+  console.log('[CompetInsight] Container setup complete');
+} catch (err) {
+  console.error('[CompetInsight] Failed to setup container:', err);
+}
 
 // Utility to find scraper
 function getScraperForUrl(url: string): IMarketplaceScraper | undefined {

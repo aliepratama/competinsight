@@ -7,6 +7,7 @@ import DashboardPage from './pages/DashboardPage';
 import ReviewAnalysisPage from './pages/ReviewAnalysisPage';
 import ReviewsPage from './pages/ReviewsPage';
 import ExportPage from './pages/ExportPage';
+import TrainingLabPage from './pages/TrainingLabPage';
 
 import GlobalLayout from './layouts/GlobalLayout';
 
@@ -21,6 +22,7 @@ function App() {
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/analysis" element={<ReviewAnalysisPage />} />
         <Route path="/reviews" element={<ReviewsPage />} />
+        <Route path="/training" element={<TrainingLabPage />} />
         <Route path="/export" element={<ExportPage />} />
       </Route>
     </Routes>

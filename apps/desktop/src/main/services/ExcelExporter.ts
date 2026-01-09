@@ -22,15 +22,33 @@ export class ExcelExporter {
     workbook.creator = 'CompetInsight';
     workbook.created = new Date();
 
-    // 1. Summary Sheet
-    const summarySheet = workbook.addWorksheet('Summary');
+    // --- AGGREGATION LOGIC ---
+    let totalReviews = 0;
+    let totalPositive = 0;
+    let totalNegative = 0;
+    let totalNeutral = 0;
+    let totalUnlabelled = 0;
+
+    project.products.forEach(p => {
+        p.reviews.forEach(r => {
+            totalReviews++;
+            if (r.sentiment === 'Positif') totalPositive++;
+            else if (r.sentiment === 'Negatif') totalNegative++;
+            else if (r.sentiment === 'Netral') totalNeutral++;
+            else totalUnlabelled++;
+        });
+    });
+
+    const totalLabeled = totalPositive + totalNegative + totalNeutral || 1;
+    const sentimentScore = Math.round(((totalPositive - totalNegative) / totalLabeled) * 100);
+
+
+    // 1. Summary Sheet (Enhanced)
+    const summarySheet = workbook.addWorksheet('Overview & Insights');
     summarySheet.columns = [
-      { header: 'Project Name', key: 'name', width: 30 },
-      { header: 'Category', key: 'category', width: 20 },
-      { header: 'Total Products', key: 'totalProducts', width: 15 },
-      { header: 'Total Revenue (Est)', key: 'revenue', width: 20 },
-      { header: 'Avg Price', key: 'avgPrice', width: 15 },
-      { header: 'Generated At', key: 'date', width: 20 },
+      { header: 'Metric', key: 'metric', width: 25 },
+      { header: 'Value', key: 'value', width: 20 },
+      { header: 'Description', key: 'desc', width: 40 },
     ];
 
     const totalProducts = project.products.length;
@@ -39,17 +57,33 @@ export class ExcelExporter {
       ? project.products.reduce((acc, p) => acc + p.price, 0) / totalProducts 
       : 0;
 
-    summarySheet.addRow({
-      name: project.name,
-      category: project.category,
-      totalProducts,
-      revenue: totalRevenue,
-      avgPrice: avgPrice,
-      date: new Date().toLocaleString()
-    });
+    const summaryData = [
+        { metric: 'Project Name', value: project.name, desc: 'Project Title' },
+        { metric: 'Category', value: project.category, desc: '' },
+        { metric: 'Export Date', value: new Date().toLocaleDateString(), desc: '' },
+        { metric: '', value: '', desc: '' },
+        { metric: 'Total Products', value: totalProducts, desc: 'Number of tracked products' },
+        { metric: 'Total Reviews', value: totalReviews, desc: 'Total reviews collected' },
+        { metric: 'Estimated Revenue', value: totalRevenue.toLocaleString('id-ID', { style: 'currency', currency: 'IDR' }), desc: 'Price * Sold Count' },
+        { metric: '', value: '', desc: '' },
+        { metric: 'Sentiment Score', value: sentimentScore > 0 ? `+${sentimentScore}` : sentimentScore, desc: 'Net Sentiment (Pos - Neg) %' },
+        { metric: 'Total Positive', value: totalPositive, desc: 'Reviews with Positive sentiment' },
+        { metric: 'Total Negative', value: totalNegative, desc: 'Reviews with Negative sentiment' },
+        { metric: 'Total Neutral', value: totalNeutral, desc: 'Reviews with Neutral sentiment' },
+        { metric: 'Unlabelled', value: totalUnlabelled, desc: 'Reviews waiting for analysis' },
+    ];
 
-    // 2. Products Sheet
-    const productSheet = workbook.addWorksheet('Products');
+    summaryData.forEach(row => summarySheet.addRow(row));
+
+    // Style the summary
+    summarySheet.getRow(1).font = { bold: true };
+    summarySheet.getRow(4).height = 5; // Spacer
+    summarySheet.getRow(8).height = 5; // Spacer
+    summarySheet.getRow(9).font = { bold: true, color: { argb: sentimentScore >= 0 ? 'FF008800' : 'FFFF0000' } };
+
+
+    // 2. Products Sheet (Enhanced with Sentiment Breakdown)
+    const productSheet = workbook.addWorksheet('Product Performance');
     productSheet.columns = [
       { header: 'ID', key: 'id', width: 10 },
       { header: 'Name', key: 'name', width: 40 },
@@ -59,10 +93,23 @@ export class ExcelExporter {
       { header: 'Revenue', key: 'revenue', width: 15 },
       { header: 'Rating', key: 'rating', width: 10 },
       { header: 'Review Count', key: 'reviewCount', width: 15 },
+      { header: 'Positive', key: 'pos', width: 10 },
+      { header: 'Negative', key: 'neg', width: 10 },
+      { header: 'Neutral', key: 'neu', width: 10 },
+      { header: 'Score', key: 'score', width: 10 },
       { header: 'URL', key: 'sourceUrl', width: 50 },
     ];
 
     project.products.forEach(p => {
+      let pPos = 0, pNeg = 0, pNeu = 0;
+      p.reviews.forEach(r => {
+          if (r.sentiment === 'Positif') pPos++;
+          if (r.sentiment === 'Negatif') pNeg++;
+          if (r.sentiment === 'Netral') pNeu++;
+      });
+      const pTotal = pPos + pNeg + pNeu || 1;
+      const pScore = Math.round(((pPos - pNeg) / pTotal) * 100);
+
       productSheet.addRow({
         id: p.id.substring(0, 8),
         name: p.name,
@@ -72,12 +119,18 @@ export class ExcelExporter {
         revenue: p.price * p.soldCount,
         rating: p.rating,
         reviewCount: p.reviewCount,
+        pos: pPos,
+        neg: pNeg,
+        neu: pNeu,
+        score: pScore,
         sourceUrl: p.sourceUrl
       });
     });
+    productSheet.getRow(1).font = { bold: true };
+
 
     // 3. Reviews Sheet
-    const reviewSheet = workbook.addWorksheet('Reviews');
+    const reviewSheet = workbook.addWorksheet('All Reviews');
     reviewSheet.columns = [
       { header: 'Product Name', key: 'productName', width: 30 },
       { header: 'Reviewer', key: 'reviewer', width: 20 },
@@ -101,6 +154,7 @@ export class ExcelExporter {
         });
       });
     });
+    reviewSheet.getRow(1).font = { bold: true };
 
     await workbook.xlsx.writeFile(filePath);
   }

@@ -152,10 +152,32 @@ export class TokopediaScraper extends BaseScraper {
   // --- Cleaning Pipeline ---
 
   private cleanDate(rawInfo: string): string {
-    // Extracts "2 minggu lalu" from raw text like "2 minggu laluE***w..."
-    const datePattern = /(\d+\s+(menit|jam|hari|minggu|bulan|tahun)\s+lalu)/i;
+    // Extracts "2 minggu lalu" and converts to YYYY-MM-DD
+    const datePattern = /(\d+)\s+(menit|jam|hari|minggu|bulan|tahun)\s+lalu/i;
     const match = rawInfo.match(datePattern);
-    return match ? match[0] : '';
+    
+    if (match) {
+        const amount = parseInt(match[1]);
+        const unit = match[2].toLowerCase();
+        const date = new Date(); // Start with "scraped time"
+
+        if (unit.includes('menit') || unit.includes('jam') || unit.includes('detik')) {
+            // Assume today
+        } else if (unit.includes('hari')) {
+            date.setDate(date.getDate() - amount);
+        } else if (unit.includes('minggu')) {
+            date.setDate(date.getDate() - (amount * 7));
+        } else if (unit.includes('bulan')) {
+            date.setMonth(date.getMonth() - amount);
+        } else if (unit.includes('tahun')) {
+            date.setFullYear(date.getFullYear() - amount);
+        }
+        
+        return date.toISOString().split('T')[0];
+    }
+    
+    // Fallback: return Today's date YYYY-MM-DD if pattern not found but we need a date
+    return new Date().toISOString().split('T')[0];
   }
 
   private cleanComment(raw: string): string {

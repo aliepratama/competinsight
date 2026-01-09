@@ -19,17 +19,9 @@ const ExportPage = () => {
     try {
       let result;
       if (format === 'xlsx') {
-        result = await window.electronAPI.exportProject(projectId); // Existing handler
-      } else {
-        // Placeholder for CSV - assuming separate handler or future impl
-        // result = await window.electronAPI.exportProjectCsv(projectId);
-        // For now, let's simulate or use the same handler if it supports options
-        // result = await window.electronAPI.exportProject(projectId, { format: 'csv' });
-        // Since backend update is separate, I'll just simulate for now or reuse excel
-        await new Promise(r => setTimeout(r, 1000));
-        result = "CSV Export coming soon (Backend update required)";
-        alert("CSV Export requires backend update. Using Excel for demonstration.");
         result = await window.electronAPI.exportProject(projectId);
+      } else {
+        result = await window.electronAPI.exportProjectCsv(projectId);
       }
       
       setSuccess(`Successfully exported as ${format.toUpperCase()}`);

@@ -5,7 +5,46 @@ import { sentimentManager } from './nlp/SentimentManager';
 
 const prisma = new PrismaClient();
 
-export function setupIpcHandlers() {
+import { AnalysisService } from './services/AnalysisService';
+import { ExcelExporter } from './services/ExcelExporter';
+
+export function setupIpcHandlers(ipcMain: Electron.IpcMain) {
+  ipcMain.handle('analyze:preprocess', async (_, text, config) => {
+    return await AnalysisService.preprocess(text, config);
+  });
+
+
+
+  ipcMain.handle('analyze:history', async () => {
+    return await AnalysisService.getHistory();
+  });
+
+  // Config Handlers
+  ipcMain.handle('config:getSentiment', async () => {
+     return AnalysisService.getCustomConfig();
+  });
+
+  ipcMain.handle('config:saveSentiment', async (_, config) => {
+     AnalysisService.setCustomConfig(config.stopwords, config.slang);
+     return { success: true };
+  });
+
+  ipcMain.handle('analyze:terms', async (_, reviews) => {
+    return await AnalysisService.getTopTerms(reviews);
+  });
+
+  ipcMain.handle('analyze:log', async (_, logData) => {
+    return await AnalysisService.saveTrainingLog(logData);
+  });
+
+  ipcMain.handle('analyze:prepare', async (_, reviews, config) => {
+    return await AnalysisService.prepareData(reviews, config);
+  });
+
+  ipcMain.handle('analyze:wordcloud', async (_, reviews) => {
+    return await AnalysisService.getWordCloudData(reviews);
+  });
+
   // Project Handlers
   ipcMain.handle('project:create', async (_, { name, category }) => {
     return await prisma.project.create({
@@ -164,7 +203,7 @@ export function setupIpcHandlers() {
   // Export Handlers
   ipcMain.handle('export:excel', async (_, projectId) => {
     const { dialog } = require('electron');
-    const { ExcelExporter } = require('./services/ExcelExporter');
+    // ExcelExporter is now imported statically at top
     
     console.log(`[IPC] Exporting project ${projectId}`);
 
@@ -180,4 +219,26 @@ export function setupIpcHandlers() {
     }
     return "Cancelled";
   });
+
+  ipcMain.handle('export:csv', async (_, projectId) => {
+    const { dialog } = require('electron');
+    const { CsvExporter } = require('./services/CsvExporter'); 
+    
+    console.log(`[IPC] Exporting CSV for project ${projectId}`);
+
+    const { filePath } = await dialog.showSaveDialog({
+      title: 'Export Project Data (CSV)',
+      defaultPath: `competinsight-export-${new Date().getTime()}.csv`,
+      filters: [{ name: 'CSV Files', extensions: ['csv'] }]
+    });
+
+    if (filePath) {
+      await CsvExporter.exportProject(projectId, filePath);
+      return `Success: Saved to ${filePath}`;
+    }
+    return "Cancelled";
+  });
+
+  // Debug / Maintenance Handlers
+  // debug:fixDates removed as schema now enforces DateTime
 }
