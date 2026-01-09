@@ -6,6 +6,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Loader2, Plus, Trash2, Save, Copy, RefreshCw } from 'lucide-react';
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { PreprocessingPipeline } from '@/components/ReviewAnalysis/PreprocessingPipeline';
 
 const SettingsPage = () => {
   const [loading, setLoading] = useState(false);
@@ -20,6 +21,21 @@ const SettingsPage = () => {
   const [newSlangValue, setNewSlangValue] = useState('');
   
   const [projects, setProjects] = useState<any[]>([]);
+
+  // Preprocessing State
+  const [preprocessingSteps, setPreprocessingSteps] = useState([
+    { id: 'cleaning', label: 'Cleaning', enabled: true },
+    { id: 'case_folding', label: 'Case Folding', enabled: true },
+    { id: 'tokenization', label: 'Tokenization', enabled: true },
+    { id: 'stopword_removal', label: 'Stopword Removal', enabled: true },
+    { id: 'stemming', label: 'Stemming', enabled: true }
+  ]);
+
+  const handleToggleStep = (id: string, enabled: boolean) => {
+    setPreprocessingSteps(steps => 
+      steps.map(step => step.id === id ? { ...step, enabled } : step)
+    );
+  };
 
   useEffect(() => {
     loadConfig();
@@ -43,6 +59,13 @@ const SettingsPage = () => {
       // Load Projects for Maintenance
       const proj = await window.electronAPI.listProjects();
       setProjects(proj);
+
+      if (config.preprocessing) {
+         setPreprocessingSteps(prev => prev.map(step => ({
+            ...step,
+            enabled: config.preprocessing[step.id] ?? step.enabled
+         })));
+      }
     } catch (e) {
       console.error(e);
     } finally {
@@ -56,9 +79,12 @@ const SettingsPage = () => {
       const stopwordList = stopwords.split(',').map(s => s.trim()).filter(Boolean);
       const slangMap = slangInput.reduce((acc, curr) => ({ ...acc, [curr.key]: curr.value }), {});
       
+      const preprocessingMap = preprocessingSteps.reduce((acc, step) => ({ ...acc, [step.id]: step.enabled }), {});
+
       await window.electronAPI.invoke('config:saveSentiment', {
          stopwords: stopwordList,
-         slang: slangMap
+         slang: slangMap,
+         preprocessing: preprocessingMap
       });
       alert('Settings saved!');
     } catch (e) {
@@ -186,7 +212,7 @@ const SettingsPage = () => {
              </div>
 
              <div className="flex justify-end pt-4">
-                <Button onClick={handleSave} disabled={saving}>
+                  <Button onClick={handleSave} disabled={saving}>
                    {saving ? <Loader2 className="mr-2 animate-spin" /> : <Save className="mr-2" />}
                    Save Changes
                 </Button>
@@ -194,6 +220,14 @@ const SettingsPage = () => {
 
            </CardContent>
          </Card>
+
+         {/* Preprocessing Pipeline Configuration */}
+         <PreprocessingPipeline 
+            steps={preprocessingSteps} 
+            onToggle={handleToggleStep}
+            onReorder={setPreprocessingSteps}
+         />
+
       </div>
     </div>
   );

@@ -36,9 +36,9 @@ const GlobalHeader = () => {
               
               <div className="h-6 w-px bg-border mx-2 hidden md:block"></div>
 
-              <Badge variant="secondary" className="bg-primary/10 text-primary hover:bg-primary/20 border-primary/20 px-3 hidden sm:flex">
+              {/* <Badge variant="secondary" className="bg-primary/10 text-primary hover:bg-primary/20 border-primary/20 px-3 hidden sm:flex">
                 PRO TEAM
-              </Badge>
+              </Badge> */}
 
               <Button 
                 variant="ghost" 

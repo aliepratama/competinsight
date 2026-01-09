@@ -11,7 +11,8 @@ import {
   Info,
   Robot,
   Lightning,
-  Tag
+  Tag,
+  Trash
 } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,6 +28,7 @@ import {
 import { Label } from '@/components/ui/label';
 import { useTheme } from '@/components/ThemeProvider';
 import { Loader2 } from 'lucide-react';
+import { AutoLabelModal } from '../components/ReviewAnalysis/AutoLabelModal';
 
 interface Review {
   id: string;
@@ -54,44 +56,13 @@ const ReviewsPage = () => {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [sentimentFilter, setSentimentFilter] = useState<string>('All');
   const [analyzing, setAnalyzing] = useState(false);
-
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  
   // Editing State
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editSentiment, setEditSentiment] = useState<string>('Netral');
-
-  useEffect(() => {
-    if (productId) {
-      loadReviews(productId);
-    }
-  }, [productId]);
-
-
-
-
-
-  const loadReviews = async (prodId: string) => {
-    setLoading(true);
-    try {
-      const data = await window.electronAPI.listReviews(prodId);
-      setReviews(data);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleAutoLabel = async () => {
-    if (!productId) return;
-    setAnalyzing(true);
-    try {
-      await window.electronAPI.bulkAutoFillSentiment(productId);
-      await loadReviews(productId);
-    } catch (e) {
-      alert('Auto-labeling failed: ' + e);
-    } finally {
-      setAnalyzing(false);
-    }
-  };
 
   const handleUpdateSentiment = async (id: string) => {
     try {
@@ -103,72 +74,205 @@ const ReviewsPage = () => {
     }
   };
 
+  useEffect(() => {
+    if (productId) {
+      loadReviews(productId);
+    }
+  }, [productId]);
+
+  const loadReviews = async (prodId: string) => {
+    setLoading(true);
+    try {
+      const data = await window.electronAPI.listReviews(prodId);
+      setReviews(data);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const filteredReviews = useMemo(() => {
-    return reviews.filter(r => 
-      r.reviewer.toLowerCase().includes(searchQuery.toLowerCase()) || 
-      r.comment.toLowerCase().includes(searchQuery.toLowerCase())
-    );
-  }, [reviews, searchQuery]);
+    return reviews.filter(r => {
+      const matchesSearch = r.reviewer.toLowerCase().includes(searchQuery.toLowerCase()) || 
+                            r.comment.toLowerCase().includes(searchQuery.toLowerCase());
+      
+      const matchesFilter = sentimentFilter === 'All' 
+                            ? true 
+                            : sentimentFilter === 'Unlabelled' 
+                                ? !r.sentiment 
+                                : r.sentiment === sentimentFilter;
+
+      return matchesSearch && matchesFilter;
+    });
+  }, [reviews, searchQuery, sentimentFilter]);
+
+
+  const handleSelectAll = (checked: boolean) => {
+    if (checked) {
+      setSelectedIds(filteredReviews.map(r => r.id));
+    } else {
+      setSelectedIds([]);
+    }
+  };
+
+  const handleSelectOne = (id: string, checked: boolean) => {
+    if (checked) {
+      setSelectedIds(prev => [...prev, id]);
+    } else {
+      setSelectedIds(prev => prev.filter(i => i !== id));
+    }
+  };
+
+  const handleBulkAction = async (action: 'label' | 'clean' | 'delete', value?: string) => {
+      if (!confirm(`Apply ${action} to ${selectedIds.length} items? This cannot be undone.`)) return;
+      
+      setAnalyzing(true);
+      try {
+          if (action === 'delete') {
+              await window.electronAPI.bulkDeleteReviews(selectedIds);
+              setReviews(prev => prev.filter(r => !selectedIds.includes(r.id)));
+          } else if (action === 'label' && value) {
+              await window.electronAPI.bulkUpdateSentiment(selectedIds, value);
+              setReviews(prev => prev.map(r => selectedIds.includes(r.id) ? { ...r, sentiment: value, isManual: true } : r));
+          }
+           else if (action === 'clean') {
+               // Only clean unlabelled from selection? User didn't specify for BULK manual action, 
+               // usually manual selection overrides. But let's stick to "Auto Clean is special for unlabelled"
+               // If handling manual selection, we might process all. 
+               // However, user said "untuk auto label dan auto clean nya itu harusnya khusus untuk yang unlabelled aja"
+               // "Auto Clean" usually implies the big button. 
+               // For this manual bulk action, I'll process selected.
+               await window.electronAPI.invoke('analyze:autoClean', selectedIds);
+               await loadReviews(productId!); // Reload to show changes
+               alert('Cleaned selected reviews!');
+          }
+          setSelectedIds([]);
+      } catch(e) {
+          console.error(e);
+          alert('Action failed');
+      } finally {
+        setAnalyzing(false);
+      }
+  };
+  
+  const handleAutoCleanAll = async () => {
+    if (!productId) return;
+    
+    // User requested Auto Clean to apply to ALL reviews (reverted from "unlabelled only")
+    if (!confirm(`Auto Clean will process ALL ${reviews.length} reviews using your Pipeline settings. Original text will be overwritten. Continue?`)) return;
+    
+    setAnalyzing(true);
+    try {
+       const allIds = reviews.map(r => r.id);
+       await window.electronAPI.invoke('analyze:autoClean', allIds);
+       await loadReviews(productId);
+       alert(`Cleaned ${allIds.length} reviews!`);
+    } catch (e) {
+      alert('Auto-clean failed: ' + e);
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  // ... existing code ...
+
+  const [showAutoLabelModal, setShowAutoLabelModal] = useState(false);
+
+  const handleAutoLabel = async () => {
+    if (!productId) return;
+    // Count unlabelled for confirmation
+    const unlabelledCount = reviews.filter(r => !r.sentiment).length;
+    if (unlabelledCount === 0) {
+        alert("All reviews are already labelled.");
+        return;
+    }
+    setShowAutoLabelModal(true);
+  };
+  
+  const handleApplyAutoLabels = async (changes: { id: string, sentiment: string }[]) => {
+      // Apply bulk update via IPC
+      // Using existing bulk update endpoint or new one? 
+      // Existing review:bulkUpdate takes { ids, sentiment } (single sentiment for all)
+      // We need mixed update. Loop or new endpoint?
+      // Loop is fine for <1000 items, or we group by sentiment.
+      
+      const groups: Record<string, string[]> = {};
+      changes.forEach(c => {
+          if (!groups[c.sentiment]) groups[c.sentiment] = [];
+          groups[c.sentiment].push(c.id);
+      });
+
+      setAnalyzing(true);
+      try {
+          for (const [sentiment, ids] of Object.entries(groups)) {
+              if (ids.length > 0) {
+                  await window.electronAPI.bulkUpdateSentiment(ids, sentiment);
+              }
+          }
+          await loadReviews(productId!);
+          alert(`Successfully auto-labelled ${changes.length} reviews!`);
+      } catch (e) {
+          console.error(e);
+          alert("Failed to apply labels: " + e);
+      } finally {
+          setAnalyzing(false);
+          setShowAutoLabelModal(false);
+      }
+  };
 
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-6 min-h-screen pb-20 animate-in fade-in duration-300">
       
-      {/* Header Section */}
-      <div className="space-y-1">
-         <div className="text-sm font-medium text-muted-foreground">Data Management</div>
-         <h1 className="text-3xl font-heading font-bold tracking-tight text-foreground">Customer Reviews</h1>
-         <p className="text-muted-foreground max-w-4xl">
-             Manage and label customer reviews to improve sentiment analysis accuracy.
-         </p>
-         <Button variant="outline" size="sm" className="mt-2 text-blue-500 border-blue-500/20 hover:bg-blue-500/10 hover:text-blue-600 h-8 gap-2">
-            <Info className="w-4 h-4" /> Labelling Guidelines
-         </Button>
+      {/* ... existing header ... */}
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Reviews</h1>
+          <p className="text-muted-foreground mt-1">Manage and analyze customer feedback</p>
+        </div>
       </div>
 
-      {/* Main Content Card (Cloudflare Style) */}
+      {/* Main Content Card */}
       <div className="border border-border rounded-lg bg-card shadow-sm overflow-hidden">
          
-         {/* Card Header / Toolbar */}
-         <div className="p-4 border-b border-border bg-muted/20 space-y-4">
-             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                 <div>
-                     <h3 className="font-semibold text-foreground">Review Dataset</h3>
-                    <p className="text-sm text-muted-foreground mt-1">View, search, and manually correct sentiment labels. Changes are saved automatically.</p>
-                 </div>
+         <div className="p-4 border-b border-border flex gap-4 items-center bg-muted/20">
+             <div className="relative flex-1 max-w-sm">
+                 <MagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                 <Input 
+                    placeholder="Search reviews..." 
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-9 bg-background"
+                 />
+             </div>
+             
+             {/* Sentiment Filter Dropdown */}
+             <div className="w-[180px]">
+                <Select value={sentimentFilter} onValueChange={setSentimentFilter}>
+                    <SelectTrigger className="bg-background">
+                        <div className="flex items-center gap-2">
+                            <Funnel className="w-4 h-4 text-muted-foreground" />
+                            <SelectValue placeholder="All Sentiments" />
+                        </div>
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="All">All Sentiments</SelectItem>
+                        <SelectItem value="Unlabelled">Unlabelled Only</SelectItem>
+                        <SelectItem value="Positif">Positif</SelectItem>
+                        <SelectItem value="Negatif">Negatif</SelectItem>
+                        <SelectItem value="Netral">Netral</SelectItem>
+                    </SelectContent>
+                </Select>
              </div>
 
-             <div className="flex flex-col sm:flex-row gap-3">
-                 <Button variant="outline" className="text-blue-500 border-blue-500/20 hover:bg-blue-500/10 hover:text-blue-600 bg-background">
-                    <Funnel className="w-4 h-4 mr-2" /> Add filter
+             <div className="flex-1" />
+             <div className="flex gap-2">
+                 <Button variant="outline" onClick={handleAutoCleanAll} disabled={analyzing || loading}>
+                     {analyzing ? <Loader2 className="mr-2 animate-spin" /> : <Lightning className="mr-2 w-4 h-4" />}
+                     Auto Clean
                  </Button>
-                 <div className="relative flex-1">
-                    <MagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground w-4 h-4" />
-                    <Input 
-                      placeholder="Search Reviews, Comment, or Reviewer..." 
-                      className="pl-9 bg-background border-border"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                    />
-                 </div>
-                 
-                 <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button className="bg-blue-600 hover:bg-blue-700 text-white gap-2">
-                         {analyzing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Tag className="w-4 h-4" />}
-                         Label Review <CaretDown className="w-3 h-3 opacity-50" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-[160px]">
-                      <DropdownMenuItem onClick={handleAutoLabel} disabled={analyzing || !productId}>
-                         <Lightning className="w-4 h-4 mr-2 text-purple-500" />
-                         Auto Label
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => alert("Manual label definition feature coming soon!")}>
-                         <PencilSimple className="w-4 h-4 mr-2 text-blue-500" />
-                         Define Label
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                 </DropdownMenu>
+                 <Button variant="outline" onClick={handleAutoLabel} disabled={analyzing}>
+                     {analyzing ? <Loader2 className="mr-2 animate-spin" /> : <Robot className="mr-2 w-4 h-4" />}
+                     Auto Label
+                 </Button>
              </div>
          </div>
 
@@ -177,7 +281,15 @@ const ReviewsPage = () => {
              <table className="w-full text-sm text-left">
                  <thead className="bg-muted/50 text-xs uppercase text-muted-foreground font-medium">
                      <tr>
-                         <th className="px-4 py-3 w-10"></th>
+                         <th className="px-4 py-3 w-10">
+                            <input 
+                                type="checkbox" 
+                                className="rounded border-border bg-background"
+                                checked={selectedIds.length === filteredReviews.length && filteredReviews.length > 0}
+                                onChange={(e) => handleSelectAll(e.target.checked)}
+                            />
+                         </th>
+                         {/* ... other headers ... */}
                          <th className="px-4 py-3 w-[120px]">Sentiment</th>
                          <th className="px-4 py-3 w-[150px]">Date</th>
                          <th className="px-4 py-3 w-[200px]">Reviewer</th>
@@ -187,24 +299,21 @@ const ReviewsPage = () => {
                      </tr>
                  </thead>
                  <tbody className="divide-y divide-border">
+                     {/* ... loading/empty check ... */}
                      {loading ? (
-                         <tr>
-                             <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
-                                 <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />
-                                 Loading records...
-                             </td>
-                         </tr>
+                         <tr><td colSpan={7} className="text-center p-8"><Loader2 className="animate-spin" /></td></tr>
                      ) : filteredReviews.length === 0 ? (
-                         <tr>
-                             <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
-                                 No records found matching your search.
-                             </td>
-                         </tr>
+                         <tr><td colSpan={7} className="text-center p-8">No records.</td></tr>
                      ) : (
                          filteredReviews.map((review) => (
-                             <tr key={review.id} className="hover:bg-muted/30 transition-colors group">
+                             <tr key={review.id} className={`hover:bg-muted/30 transition-colors group ${selectedIds.includes(review.id) ? 'bg-muted/50' : ''}`}>
                                  <td className="px-4 py-3">
-                                     <input type="checkbox" className="rounded border-border bg-background" />
+                                     <input 
+                                        type="checkbox" 
+                                        className="rounded border-border bg-background" 
+                                        checked={selectedIds.includes(review.id)}
+                                        onChange={(e) => handleSelectOne(review.id, e.target.checked)}
+                                    />
                                  </td>
                                  <td className="px-4 py-3">
                                      <Badge 
@@ -285,8 +394,56 @@ const ReviewsPage = () => {
              </div>
          </div>
       </div>
+
+      {/* Floating Action Bar */}
+      {selectedIds.length > 0 && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-popover border border-border text-popover-foreground px-6 py-3 rounded-full shadow-xl flex items-center gap-6 animate-in slide-in-from-bottom-5 duration-300 z-50">
+           <div className="text-sm font-medium whitespace-nowrap">
+              {selectedIds.length} selected
+           </div>
+           <div className="h-4 w-px bg-background/20" />
+           
+           <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                 <Button variant="ghost" size="sm" className="h-auto p-0 hover:bg-transparent text-foreground hover:text-foreground/80 gap-2">
+                    <Tag className="w-4 h-4" />
+                    Label as...
+                 </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                 <DropdownMenuItem onClick={() => handleBulkAction('label', 'Positif')}>Positif</DropdownMenuItem>
+                 <DropdownMenuItem onClick={() => handleBulkAction('label', 'Netral')}>Netral</DropdownMenuItem>
+                 <DropdownMenuItem onClick={() => handleBulkAction('label', 'Negatif')}>Negatif</DropdownMenuItem>
+              </DropdownMenuContent>
+           </DropdownMenu>
+
+           <Button variant="ghost" size="sm" className="h-auto p-0 hover:bg-transparent text-foreground hover:text-foreground/80 gap-2" onClick={() => handleBulkAction('clean')}>
+              <Lightning className="w-4 h-4" />
+              Auto Clean
+           </Button>
+
+           <Button variant="ghost" size="sm" className="h-auto p-0 hover:bg-transparent text-red-500 hover:text-red-600 gap-2" onClick={() => handleBulkAction('delete')}>
+              <Trash className="w-4 h-4" />
+              Delete
+           </Button>
+
+           <Button size="icon" variant="ghost" className="h-6 w-6 rounded-full hover:bg-muted text-muted-foreground ml-2" onClick={() => setSelectedIds([])}>
+               <X className="w-3 h-3" />
+           </Button>
+        </div>
+      )}
+
+      {/* Auto Label Modal */}
+      <AutoLabelModal 
+         open={showAutoLabelModal} 
+         onOpenChange={setShowAutoLabelModal}
+         unlabelledReviews={reviews.filter(r => !r.sentiment)}
+         onApplyChanges={handleApplyAutoLabels}
+         projectId={projectId || ''}
+      />
     </div>
   );
 };
 
+// End of file
 export default ReviewsPage;

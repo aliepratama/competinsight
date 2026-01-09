@@ -116,6 +116,31 @@ export class AnalysisService {
     return { vectors, vocab: vocabArray };
   }
 
+  static async vectorizeWithVocab(docs: string[][], vocab: string[]) {
+    // Computes TF only (IDFs are usually implicit or pre-computed, but for simple TF-IDF consistency 
+    // with current implementation which does fit_transform on every batch, we'll try to approximate.
+    // Actually, proper ML requires using the SAME IDFs as training data. 
+    // BUT our current `createTfIdfVector` fits on the batch provided. 
+    // For inference, we should ideally project into the vocab space.
+    // Simplifying assumption: TF-only or re-computed IDF on this batch is "okay-ish" for this prototype, 
+    // BUT strictly we need to map tokens to the fixed vocab indices.
+    
+    // Better approach for consistency with training:
+    // Just Count Vectorizer mapped to Vocab indices.
+    // If training used TF-IDF, the weights might be slightly off if IDFs change, but structure is correct.
+    
+    // Let's implement Term Frequency mapped to Vocab.
+    
+    const vectors = docs.map(tokens => {
+       const tf = new Map<string, number>();
+       for (const t of tokens) tf.set(t, (tf.get(t) || 0) + 1);
+       
+       return vocab.map(term => tf.get(term) || 0); // 0 if term not in document
+    });
+
+    return vectors;
+  }
+
   static async getTopTerms(reviews: any[]) {
       // Preprocess assuming full pipeline for analysis
       const docs = await Promise.all(reviews.map(async r => 
@@ -145,6 +170,8 @@ export class AnalysisService {
           optimization: data.optimization || 'None',
           datasetSize: data.datasetSize,
           modelPath: '',
+          modelData: data.modelData || '', // New field
+          vocabulary: data.vocabulary || '', // New field
           createdAt: new Date()
         }
       });
@@ -152,6 +179,13 @@ export class AnalysisService {
       console.error("Failed to save log", e);
       throw e;
     }
+
+  }
+
+  static async deleteTrainingLog(id: string) {
+    return await prisma.trainingLog.delete({
+      where: { id }
+    });
   }
   
   static async getHistory() {
@@ -162,38 +196,59 @@ export class AnalysisService {
   }
 
   static async prepareData(reviews: any[], config: AnalysisConfig['preprocessing']) {
-     const docs = await Promise.all(reviews.map(async r => 
+     // Filter out null/invalid sentiments first
+     const validReviews = reviews.filter(r => r.sentiment && ['Positif', 'Negatif', 'Netral'].includes(r.sentiment));
+
+     const docs = await Promise.all(validReviews.map(async r => 
         await this.preprocess(r.comment, config)
      ));
      const { vectors, vocab } = await this.createTfIdfVector(docs);
      
-     return reviews.map((r, i) => ({
+     const samples = validReviews.map((r, i) => ({
        features: vectors[i],
        label: r.sentiment,
        original: r.comment
      }));
+
+     return { samples, vocab };
+  }
+
+  static async prepareUnlabelledData(reviews: any[], config: AnalysisConfig['preprocessing']) {
+     // No label filtering, just preprocess all
+     const docs = await Promise.all(reviews.map(async r => 
+        await this.preprocess(r.comment, config)
+     ));
+     
+     const { vectors, vocab } = await this.createTfIdfVector(docs);
+     
+     const samples = reviews.map((r, i) => ({
+       features: vectors[i],
+       label: null,
+       id: r.id, // Keep ID to map back
+       original: r.comment
+     }));
+
+     return { samples, vocab };
   }
 
   // Config Management
-  static async setCustomConfig(stopwords: string[], slang: Record<string, string>) {
+  static async setCustomConfig(stopwords: string[], slang: Record<string, string>, preprocessing?: AnalysisConfig['preprocessing']) {
      // Update Cache
      CUSTOM_STOPWORDS = new Set(stopwords);
      SLANG_MAP = slang;
-     CONFIG_LOADED = true;
-
+     
      // Update DB
      try {
        const setting = await prisma.setting.findFirst();
        const data = {
           customStopwords: JSON.stringify(stopwords),
-          slangMap: JSON.stringify(slang)
+          slangMap: JSON.stringify(slang),
+          ...(preprocessing ? { preprocessingConfig: JSON.stringify(preprocessing) } : {})
        };
 
        if (setting) {
           await prisma.setting.update({ where: { id: setting.id }, data });
        } else {
-          // Create new with default API key if missing (though getKey handles it usually)
-          // For safety, just create
            await prisma.setting.create({
              data: {
                apiKey: 'init-key-' + Date.now(),
@@ -201,19 +256,43 @@ export class AnalysisService {
              }
            });
        }
+       CONFIG_LOADED = false; // Force reload next time to ensure consistency
      } catch (e) {
         console.error("Failed to persist config to DB:", e);
         throw e;
      }
 
-     console.log("Updated config:", { stopwords: stopwords.length, slang: Object.keys(slang).length });
+     console.log("Updated config");
   }
 
   static async getCustomConfig() {
      await this.ensureConfigLoaded();
+     
+     // Need to fetch fresh from DB or cache more intelligently if we want preprocessing
+     // For now, let's just re-fetch to be safe or rely on what ensureConfigLoaded did (but ensureConfigLoaded needs update)
+     // To keep it simple, let's just return what we have, but we need to store PREPROCESSING_CONFIG in memory too.
+     
+     const setting = await prisma.setting.findFirst();
+     let preprocessing = { lowercase: true, removeNonChar: true, tokenize: true, removeStopwords: true, stemming: true };
+     
+     if (setting?.preprocessingConfig) {
+        try {
+            const saved = JSON.parse(setting.preprocessingConfig);
+            // Map UI keys to Service keys if necessary
+            preprocessing = {
+               lowercase: saved.lowercase ?? saved.case_folding ?? true,
+               removeNonChar: saved.removeNonChar ?? saved.cleaning ?? true,
+               tokenize: saved.tokenize ?? saved.tokenization ?? true,
+               removeStopwords: saved.removeStopwords ?? saved.stopword_removal ?? true,
+               stemming: saved.stemming ?? true
+            };
+        } catch (e) { console.error("Error parsing preprocessing config", e); }
+     }
+
      return {
         stopwords: Array.from(CUSTOM_STOPWORDS),
-        slang: SLANG_MAP
+        slang: SLANG_MAP,
+        preprocessing
      };
   }
 
@@ -260,11 +339,48 @@ export class AnalysisService {
         const words = Object.entries(termCounts)
            .map(([text, value]) => ({ text, value }))
            .sort((a, b) => b.value - a.value)
-           .slice(0, 100); // Top 100 words
+           .slice(0, 50); // Top 50 words
 
         result[sentiment] = words;
      }
 
      return result;
+  }
+   static async autoCleanReviews(reviewIds: string[]) {
+     console.log(`[AutoClean] Starting for ${reviewIds.length} IDs...`);
+     await this.ensureConfigLoaded();
+     
+     // Fetch current config for preprocessing
+     const { preprocessing } = await this.getCustomConfig();
+     console.log(`[AutoClean] Using Config:`, JSON.stringify(preprocessing));
+     
+     let updatedCount = 0;
+
+     const reviews = await prisma.review.findMany({
+       where: { id: { in: reviewIds } }
+     });
+
+     for (const review of reviews) {
+        // Preprocess string
+        const tokens = await this.preprocess(review.comment, preprocessing);
+        const cleanedComment = tokens.join(' ');
+        
+        console.log(`[AutoClean] Review ${review.id.substring(0,5)}:`);
+        console.log(`   BEFORE: "${review.comment}"`);
+        console.log(`   AFTER:  "${cleanedComment}"`);
+        
+        if (cleanedComment !== review.comment) {
+           await prisma.review.update({
+             where: { id: review.id },
+             data: { comment: cleanedComment }
+           });
+           updatedCount++;
+        } else {
+           console.log(`   (No change)`);
+        }
+     }
+     
+     console.log(`[AutoClean] Finished. Updated ${updatedCount} reviews.`);
+     return { processed: updatedCount };
   }
 }

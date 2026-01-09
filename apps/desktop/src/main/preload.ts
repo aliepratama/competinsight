@@ -23,6 +23,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('review:list', productId),
   updateReviewSentiment: (id: string, sentiment: string, isManual: boolean) => 
     ipcRenderer.invoke('review:updateSentiment', { id, sentiment, isManual }),
+  bulkUpdateSentiment: (ids: string[], sentiment: string) => 
+    ipcRenderer.invoke('review:bulkUpdate', { ids, sentiment }),
+  bulkDeleteReviews: (ids: string[]) => 
+    ipcRenderer.invoke('review:bulkDelete', ids),
   bulkAutoFillSentiment: (productId: string) => 
     ipcRenderer.invoke('review:bulkAutoFill', productId),
 
@@ -65,6 +69,8 @@ export interface ElectronAPI {
   getProduct: (id: string) => Promise<any>;
   listReviews: (productId: string) => Promise<any[]>;
   updateReviewSentiment: (id: string, sentiment: string, isManual: boolean) => Promise<void>;
+  bulkUpdateSentiment: (ids: string[], sentiment: string) => Promise<void>;
+  bulkDeleteReviews: (ids: string[]) => Promise<void>;
   bulkAutoFillSentiment: (productId: string) => Promise<void>;
   getSettings: () => Promise<any>;
   updateSettings: (settings: any) => Promise<void>;

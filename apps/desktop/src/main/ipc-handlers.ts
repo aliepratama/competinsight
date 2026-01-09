@@ -13,6 +13,10 @@ export function setupIpcHandlers(ipcMain: Electron.IpcMain) {
     return await AnalysisService.preprocess(text, config);
   });
 
+  ipcMain.handle('analyze:autoClean', async (_, reviewIds) => {
+    return await AnalysisService.autoCleanReviews(reviewIds);
+  });
+
 
 
   ipcMain.handle('analyze:history', async () => {
@@ -25,7 +29,7 @@ export function setupIpcHandlers(ipcMain: Electron.IpcMain) {
   });
 
   ipcMain.handle('config:saveSentiment', async (_, config) => {
-     AnalysisService.setCustomConfig(config.stopwords, config.slang);
+     AnalysisService.setCustomConfig(config.stopwords, config.slang, config.preprocessing);
      return { success: true };
   });
 
@@ -37,8 +41,27 @@ export function setupIpcHandlers(ipcMain: Electron.IpcMain) {
     return await AnalysisService.saveTrainingLog(logData);
   });
 
+  ipcMain.handle('analyze:deleteLog', async (_, id) => {
+    return await AnalysisService.deleteTrainingLog(id);
+  });
+
   ipcMain.handle('analyze:prepare', async (_, reviews, config) => {
-    return await AnalysisService.prepareData(reviews, config);
+    const safeConfig = config || (await AnalysisService.getCustomConfig()).preprocessing;
+    return await AnalysisService.prepareData(reviews, safeConfig);
+  });
+
+  ipcMain.handle('analyze:prepareUnlabelled', async (_, reviews, config) => {
+    const safeConfig = config || (await AnalysisService.getCustomConfig()).preprocessing;
+    return await AnalysisService.prepareUnlabelledData(reviews, safeConfig);
+  });
+
+  ipcMain.handle('analyze:vectorize', async (_, reviews, vocab, config) => {
+     // Preprocess
+     const safeConfig = config || (await AnalysisService.getCustomConfig()).preprocessing;
+     const docs = await Promise.all(reviews.map(async (r: any) => 
+        await AnalysisService.preprocess(r.comment, safeConfig)
+     ));
+     return await AnalysisService.vectorizeWithVocab(docs, vocab);
   });
 
   ipcMain.handle('analyze:wordcloud', async (_, reviews) => {
@@ -130,6 +153,19 @@ export function setupIpcHandlers(ipcMain: Electron.IpcMain) {
         isManual: isManual ?? true,
       },
     });
+  });
+
+  ipcMain.handle('review:bulkUpdate', async (_, { ids, sentiment }) => {
+      return await prisma.review.updateMany({
+          where: { id: { in: ids } },
+          data: { sentiment, isManual: true }
+      });
+  });
+
+  ipcMain.handle('review:bulkDelete', async (_, ids) => {
+      return await prisma.review.deleteMany({
+          where: { id: { in: ids } }
+      });
   });
 
   ipcMain.handle('review:bulkAutoFill', async (_, productId) => {

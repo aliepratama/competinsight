@@ -78,7 +78,7 @@ const ProjectList = () => {
         
         {/* Hierarchy: Section Heading */}
         <div className="flex items-center justify-between mb-8">
-            <h2 className="font-heading text-2xl font-semibold">Recent notebooks</h2>
+            <h2 className="font-heading text-2xl font-semibold">Recent Projects</h2>
             <div className="flex gap-2">
                 {/* Filter/Sort controls could go here */}
             </div>

@@ -156,73 +156,61 @@ const ReviewAnalysisPage = () => {
                 <CardDescription>Dominant words by sentiment</CardDescription>
               </CardHeader>
               <CardContent className="flex-1 overflow-hidden">
-                 {(() => {
-                    const unlabelledCount = reviews.filter(r => !r.sentiment).length;
-                    const hasUnlabelled = unlabelledCount > 0;
-                    
-                    if (hasUnlabelled) {
-                       return (
-                          <div className="h-full flex flex-col items-center justify-center text-center space-y-4 p-8">
-                             <div className="bg-muted p-6 rounded-full">
-                                <Bot className="w-12 h-12 text-muted-foreground" />
-                             </div>
-                             <div>
-                                <h3 className="text-xl font-bold">Analysis Required</h3>
-                                <p className="text-muted-foreground mt-2 max-w-md">
-                                   We found {unlabelledCount} unlabelled reviews. Please use "Auto Label" in the Reviews page to generate insights.
-                                </p>
-                             </div>
-                             <Button onClick={() => window.location.hash = '#/reviews'} variant="outline">
-                                Go to Reviews Page
-                             </Button>
-                          </div>
-                       );
-                    }
+                  <Tabs defaultValue="Positif" className="h-full flex flex-col">
+                     <TabsList className="grid w-full grid-cols-3 mb-4">
+                        <TabsTrigger value="Positif" className="data-[state=active]:bg-green-100 data-[state=active]:text-green-900 dark:data-[state=active]:bg-green-900/30 dark:data-[state=active]:text-green-300">Positif</TabsTrigger>
+                        <TabsTrigger value="Negatif" className="data-[state=active]:bg-red-100 data-[state=active]:text-red-900 dark:data-[state=active]:bg-red-900/30 dark:data-[state=active]:text-red-300">Negatif</TabsTrigger>
+                        <TabsTrigger value="Netral" className="data-[state=active]:bg-slate-100 data-[state=active]:text-slate-900 dark:data-[state=active]:bg-slate-800 dark:data-[state=active]:text-slate-300">Netral</TabsTrigger>
+                     </TabsList>
+                     {['Positif', 'Negatif', 'Netral'].map(sentiment => {
+                        const count = sentimentCounts[sentiment] || 0;
+                        const hasEnoughData = count >= 25;
+                        const hasData = wordCloudData[sentiment] && wordCloudData[sentiment].length > 0;
 
-                    return (
-                       <Tabs defaultValue="Positif" className="h-full flex flex-col">
-                          <TabsList className="grid w-full grid-cols-3 mb-4">
-                             <TabsTrigger value="Positif" className="data-[state=active]:bg-green-100 data-[state=active]:text-green-900 dark:data-[state=active]:bg-green-900/30 dark:data-[state=active]:text-green-300">Positif</TabsTrigger>
-                             <TabsTrigger value="Negatif" className="data-[state=active]:bg-red-100 data-[state=active]:text-red-900 dark:data-[state=active]:bg-red-900/30 dark:data-[state=active]:text-red-300">Negatif</TabsTrigger>
-                             <TabsTrigger value="Netral" className="data-[state=active]:bg-slate-100 data-[state=active]:text-slate-900 dark:data-[state=active]:bg-slate-800 dark:data-[state=active]:text-slate-300">Netral</TabsTrigger>
-                          </TabsList>
-                          {['Positif', 'Negatif', 'Netral'].map(sentiment => (
-                             <TabsContent key={sentiment} value={sentiment} className="flex-1 h-full relative">
-                                {wordCloudData[sentiment] && wordCloudData[sentiment].length > 0 ? (
-                                   <div className="h-full w-full absolute inset-0">
-                                      <ReactWordcloud 
-                                         words={wordCloudData[sentiment]}
-                                         options={{
-                                            rotations: 2,
-                                            rotationAngles: [-90, 0],
-                                            fontSizes: [20, 90], 
-                                            enableTooltip: true,
-                                            deterministic: true,
-                                            fontFamily: 'DM Sans',
-                                            fontStyle: 'normal',
-                                            fontWeight: 'normal', 
-                                            scale: 'log',
-                                            spiral: 'rectangular',
-                                            padding: 1,
-                                            transitionDuration: 1000,
-                                            colors: sentiment === 'Positif' 
-                                               ? ['#2dd4bf', '#14b8a6', '#0d9488', '#0f766e', '#115e59'] 
-                                               : sentiment === 'Negatif'
-                                               ? ['#f87171', '#ef4444', '#dc2626', '#b91c1c', '#991b1b']
-                                               : ['#94a3b8', '#64748b', '#475569', '#334155', '#1e293b'],
-                                         }}
-                                      />
-                                   </div>
-                                ) : (
-                                   <div className="h-full flex items-center justify-center text-muted-foreground italic">
-                                      No data for this sentiment.
-                                   </div>
-                                )}
-                             </TabsContent>
-                          ))}
-                       </Tabs>
-                    );
-                 })()}
+                        return (
+                           <TabsContent key={sentiment} value={sentiment} className="flex-1 h-full relative">
+                              {hasEnoughData && hasData ? (
+                                 <div className="h-full w-full absolute inset-0">
+                                    <ReactWordcloud 
+                                       words={wordCloudData[sentiment]}
+                                       options={{
+                                          rotations: 2,
+                                          rotationAngles: [-90, 0],
+                                          fontSizes: [20, 90], 
+                                          enableTooltip: true,
+                                          deterministic: true,
+                                          fontFamily: 'DM Sans',
+                                          fontStyle: 'normal',
+                                          fontWeight: 'normal', 
+                                          scale: 'log',
+                                          spiral: 'rectangular',
+                                          padding: 1,
+                                          transitionDuration: 1000,
+                                          colors: sentiment === 'Positif' 
+                                             ? ['#2dd4bf', '#14b8a6', '#0d9488', '#0f766e', '#115e59'] 
+                                             : sentiment === 'Negatif'
+                                             ? ['#f87171', '#ef4444', '#dc2626', '#b91c1c', '#991b1b']
+                                             : ['#94a3b8', '#64748b', '#475569', '#334155', '#1e293b'],
+                                       }}
+                                    />
+                                 </div>
+                              ) : (
+                                 <div className="h-full flex flex-col items-center justify-center text-center space-y-4 p-8">
+                                    <div className="bg-muted p-6 rounded-full">
+                                       <Bot className="w-12 h-12 text-muted-foreground" />
+                                    </div>
+                                    <div>
+                                       <h3 className="text-xl font-bold">Not Enough Data</h3>
+                                       <p className="text-muted-foreground mt-2 max-w-md">
+                                          We need at least 25 {sentiment.toLowerCase()} reviews to generate a word cloud. Currently found: {count}.
+                                       </p>
+                                    </div>
+                                 </div>
+                              )}
+                           </TabsContent>
+                        );
+                     })}
+                  </Tabs>
               </CardContent>
             </Card>
           </div>

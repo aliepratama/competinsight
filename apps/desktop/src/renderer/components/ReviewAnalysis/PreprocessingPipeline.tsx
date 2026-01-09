@@ -1,9 +1,25 @@
-import React, { useEffect, useRef } from 'react';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import React from 'react';
+import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
-import { ArrowRight } from 'lucide-react';
-import gsap from 'gsap';
+import { GripVertical } from 'lucide-react';
+import { 
+  DndContext, 
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+  useSortable
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 
 interface Step {
   id: string;
@@ -14,33 +30,25 @@ interface Step {
 interface Props {
   steps: Step[];
   onToggle: (id: string, enabled: boolean) => void;
+  onReorder?: (newSteps: Step[]) => void;
 }
 
-export const PreprocessingPipeline: React.FC<Props> = ({ steps, onToggle }) => {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const nodesRef = useRef<(HTMLDivElement | null)[]>([]);
+export const PreprocessingPipeline: React.FC<Props> = ({ steps, onToggle, onReorder }) => {
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
 
-  useEffect(() => {
-    // Initial animation
-    if (containerRef.current) {
-      gsap.fromTo(nodesRef.current.filter(Boolean), 
-        { opacity: 0, y: 20 },
-        { opacity: 1, y: 0, stagger: 0.1, duration: 0.5, ease: 'back.out(1.7)' }
-      );
-    }
-  }, []);
-
-  const handleToggle = (id: string, checked: boolean) => {
-    onToggle(id, checked);
-    const index = steps.findIndex(s => s.id === id);
-    if (nodesRef.current[index]) {
-       // Animate the node when toggled
-       gsap.to(nodesRef.current[index], {
-         scale: checked ? 1.05 : 0.95,
-         duration: 0.2,
-         yoyo: true,
-         repeat: 1
-       });
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    
+    if (onReorder && over && active.id !== over.id) {
+      const oldIndex = steps.findIndex((step) => step.id === active.id);
+      const newIndex = steps.findIndex((step) => step.id === over.id);
+      
+      onReorder(arrayMove(steps, oldIndex, newIndex));
     }
   };
 
@@ -48,42 +56,82 @@ export const PreprocessingPipeline: React.FC<Props> = ({ steps, onToggle }) => {
     <Card className="w-full">
       <CardHeader>
         <CardTitle>Preprocessing Pipeline</CardTitle>
+        <CardDescription>Drag to reorder steps, toggle to enable/disable.</CardDescription>
       </CardHeader>
       <CardContent>
-        <div ref={containerRef} className="flex items-center gap-4 overflow-x-auto p-4 custom-scrollbar">
-          {steps.map((step, index) => (
-            <React.Fragment key={step.id}>
-              <div 
-                ref={el => nodesRef.current[index] = el}
-                className={`
-                  relative flex-shrink-0 w-48 p-4 rounded-xl border transition-all duration-300
-                  ${step.enabled 
-                    ? 'bg-primary/10 border-primary shadow-sm' 
-                    : 'bg-muted/50 border-border opacity-60 grayscale'}
-                `}
-              >
-                <div className="flex flex-col gap-3">
-                  <div className="flex justify-between items-center">
-                    <Label className="font-semibold cursor-pointer text-sm">{step.label}</Label>
-                    <Switch 
-                      checked={step.enabled} 
-                      onCheckedChange={(c: boolean) => handleToggle(step.id, c)} 
-                    />
-                  </div>
-                  <div className="text-xs text-muted-foreground flex items-center gap-1">
-                    <span className={`w-2 h-2 rounded-full ${step.enabled ? 'bg-green-500' : 'bg-gray-400'}`} />
-                    {step.enabled ? 'Active' : 'Skipped'}
-                  </div>
-                </div>
-              </div>
-
-              {index < steps.length - 1 && (
-                <ArrowRight className={`w-5 h-5 flex-shrink-0 transition-opacity ${steps[index].enabled ? 'text-primary' : 'text-muted-foreground/30'}`} />
-              )}
-            </React.Fragment>
-          ))}
-        </div>
+         <DndContext 
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+         >
+            <SortableContext 
+               items={steps.map(s => s.id)}
+               strategy={verticalListSortingStrategy}
+            >
+               <div className="space-y-2">
+                  {steps.map((step) => (
+                     <SortableItem key={step.id} step={step} onToggle={onToggle} />
+                  ))}
+               </div>
+            </SortableContext>
+         </DndContext>
       </CardContent>
     </Card>
   );
 };
+
+interface SortableItemProps {
+   step: Step;
+   onToggle: (id: string, enabled: boolean) => void;
+}
+
+function SortableItem({ step, onToggle }: SortableItemProps) {
+   const {
+      attributes,
+      listeners,
+      setNodeRef,
+      transform,
+      transition,
+      isDragging
+   } = useSortable({ id: step.id });
+
+   const style = {
+      transform: CSS.Transform.toString(transform),
+      transition,
+      zIndex: isDragging ? 10 : 1,
+      opacity: isDragging ? 0.8 : 1,
+   };
+
+   return (
+      <div 
+         ref={setNodeRef} 
+         style={style}
+         className={`
+            flex items-center justify-between p-3 rounded-lg border bg-card
+            ${step.enabled ? 'border-primary/20' : 'border-border opacity-75'}
+            ${isDragging ? 'shadow-lg ring-2 ring-primary/20' : 'hover:border-primary/50'}
+         `}
+      >
+         <div className="flex items-center gap-3">
+            <button 
+               {...attributes} 
+               {...listeners}
+               className="cursor-move p-1 hover:bg-muted rounded text-muted-foreground hover:text-foreground transition-colors touch-none"
+            >
+               <GripVertical className="w-5 h-5" />
+            </button>
+            <div className="flex flex-col">
+               <Label className={`font-medium cursor-pointer ${!step.enabled && 'text-muted-foreground line-through decoration-muted-foreground/50'}`}>
+                  {step.label}
+               </Label>
+               {step.enabled && <span className="text-xs text-muted-foreground">Active</span>}
+            </div>
+         </div>
+         
+         <Switch 
+            checked={step.enabled} 
+            onCheckedChange={(c) => onToggle(step.id, c)} 
+         />
+      </div>
+   );
+}

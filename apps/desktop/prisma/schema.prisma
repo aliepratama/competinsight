@@ -74,6 +74,7 @@ model Setting {
   autoAnalyzeNLP   Boolean  @default(true)
   customStopwords  String?  // JSON string
   slangMap         String?  // JSON string
+  preprocessingConfig String? // JSON string for pipeline steps
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 }
@@ -87,6 +88,8 @@ model TrainingLog {
   hyperparameters String   // JSON string
   optimization    String?  // "Grid", "Random"
   modelPath       String?
+  modelData       String   @default("") // Store JSON serialized model
+  vocabulary      String   @default("") // Store JSON serialized vocab
   datasetSize     Int
   createdAt       DateTime @default(now())
 }
